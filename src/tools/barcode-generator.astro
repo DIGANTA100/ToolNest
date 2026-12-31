@@ -1,0 +1,117 @@
+---
+import { barcodeKinds } from '@/lib/utility/barcode';
+---
+
+<form class="stack" id="barcode-generator">
+  <div class="fields">
+    <div class="field">
+      <label for="bc-kind">Kind of barcode</label>
+      <select id="bc-kind" name="kind" class="select">{Object.entries(barcodeKinds).map(([id, { label }]) => <option value={id}>{label}</option>)}</select>
+    </div>
+    <div class="field">
+      <label for="bc-text">Text or number</label>
+      <input id="bc-text" name="text" class="input" type="text" value="TOOLNEST-001" autocomplete="off" aria-describedby="bc-help" />
+    </div>
+  </div>
+  <p class="field-help" id="bc-help"></p>
+  <div class="fields">
+    <div class="field">
+      <label for="bc-height">Height of the bars: <output data-height></output></label>
+      <input id="bc-height" name="height" type="range" min="30" max="200" step="10" value="90" />
+    </div>
+    <label class="check"><input type="checkbox" name="show" checked /> Print the text under the bars</label>
+  </div>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="paper" data-paper><svg role="img" data-svg></svg></div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-save="png">Download PNG</button>
+    <button type="button" class="btn" data-save="svg">Download SVG</button>
+  </div>
+</form>
+
+<script>
+  import JsBarcode from 'jsbarcode';
+  import { downloadBlob, find } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { explain } from '@/lib/errors';
+  import { safeName } from '@/lib/format';
+  import { barcodeKinds } from '@/lib/utility/barcode';
+
+  const form = find<HTMLFormElement>('#barcode-generator');
+  const svg = form.querySelector<SVGSVGElement>('[data-svg]')!;
+  const error = find('[data-error]', form);
+  const buttons = [...form.querySelectorAll<HTMLButtonElement>('[data-save]')];
+  let code = '';
+
+  function options(scale: number) {
+    const data = new FormData(form);
+    return {
+      format: String(data.get('kind')),
+      width: 2 * scale,
+      height: Number(data.get('height')) * scale,
+      displayValue: data.has('show'),
+      fontSize: 18 * scale,
+      textMargin: 4 * scale,
+      // Scanners need this empty space on both sides.
+      margin: 22 * scale,
+      font: 'monospace',
+      background: '#ffffff',
+      lineColor: '#000000',
+    };
+  }
+
+  live(form, () => {
+    const data = new FormData(form);
+    const kind = barcodeKinds[String(data.get('kind'))];
+    find('#bc-help').textContent = kind.help;
+    find('[data-height]', form).textContent = String(data.get('height'));
+    code = '';
+    let message = '';
+    try {
+      const text = String(data.get('text')).trim();
+      if (text) {
+        code = kind.prepare(text);
+        JsBarcode(svg, code, options(1));
+        svg.setAttribute('aria-label', `Barcode for ${code}`);
+      }
+    } catch (problem) {
+      code = '';
+      message = explain(problem);
+    }
+    error.textContent = message;
+    error.hidden = !message;
+    find('[data-paper]', form).hidden = !code;
+    for (const button of buttons) button.disabled = !code;
+  });
+
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      const name = `barcode-${safeName(code, 'code')}`;
+      if (button.dataset.save === 'svg') {
+        const text = new XMLSerializer().serializeToString(svg);
+        downloadBlob(new Blob([text], { type: 'image/svg+xml' }), `${name}.svg`);
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      JsBarcode(canvas, code, options(4));
+      canvas.toBlob((blob) => blob && downloadBlob(blob, `${name}.png`));
+    });
+  }
+</script>
+
+<style>
+  .paper {
+    padding: 12px;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    text-align: center;
+  }
+
+  .paper svg {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+  }
+</style>

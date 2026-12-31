@@ -1,0 +1,138 @@
+<form class="stack" id="text-compare">
+  <div class="compare-inputs">
+    <div class="field">
+      <label for="tc-before">First text</label>
+      <textarea id="tc-before" class="textarea" placeholder="Paste the older version" spellcheck="false"></textarea>
+    </div>
+    <div class="field">
+      <label for="tc-after">Second text</label>
+      <textarea id="tc-after" class="textarea" placeholder="Paste the newer version" spellcheck="false"></textarea>
+    </div>
+  </div>
+  <div class="fields">
+    <div class="field">
+      <label for="tc-by">Compare</label>
+      <select id="tc-by" name="by" class="select">
+        <option value="words">Word by word</option>
+        <option value="lines">Line by line</option>
+        <option value="letters">Letter by letter</option>
+      </select>
+    </div>
+    <div>
+      <label class="check"><input type="checkbox" name="case" /> Treat capital and small letters as the same</label>
+      <label class="check"><input type="checkbox" name="spaces" /> Ignore extra spaces</label>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="submit" class="btn btn-primary">Compare</button>
+    <button type="button" class="btn" data-swap>Swap texts</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear both</button>
+  </div>
+  <p class="message" role="status" data-summary hidden></p>
+  <div class="diff" data-output hidden></div>
+</form>
+
+<script>
+  import { el, find } from '@/client/dom';
+  import { compareTexts, countChanges, type CompareOptions } from '@/lib/text/compare';
+  import { plural } from '@/lib/format';
+
+  const form = find<HTMLFormElement>('#text-compare');
+  const before = find<HTMLTextAreaElement>('#tc-before');
+  const after = find<HTMLTextAreaElement>('#tc-after');
+  const summary = find('[data-summary]', form);
+  const output = find('[data-output]', form);
+
+  function hide() {
+    summary.hidden = true;
+    output.hidden = true;
+  }
+
+  function say(message: string, kind = '') {
+    summary.className = `message ${kind}`;
+    summary.textContent = message;
+    summary.hidden = false;
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    hide();
+    if (!before.value && !after.value) {
+      say('Paste a text into each box first.', 'message-error');
+      return;
+    }
+    const options = new FormData(form);
+    const parts = compareTexts(before.value, after.value, {
+      by: options.get('by') as CompareOptions['by'],
+      ignoreCase: options.has('case'),
+      ignoreSpaces: options.has('spaces'),
+    });
+    if (!parts) {
+      say('These texts are very long and very different, so comparing them takes too long. Try “Line by line”, or compare one part at a time.', 'message-error');
+      return;
+    }
+    if (parts.every((part) => part.type === 'same')) {
+      say('The two texts are the same.', 'message-good');
+      return;
+    }
+    const { added, removed } = countChanges(parts);
+    say(
+      added + removed === 0
+        ? 'Only spaces or punctuation changed.'
+        : `${plural(removed, 'word')} removed and ${plural(added, 'word')} added.`,
+    );
+    output.replaceChildren(
+      ...parts.map((part) => {
+        if (part.type === 'same') return document.createTextNode(part.text);
+        // An added or removed line break needs a mark, or it can't be seen.
+        const text = part.text.replace(/^\n+$/, (breaks) => '↵\n'.repeat(breaks.length));
+        return el(part.type === 'added' ? 'ins' : 'del', {}, text);
+      }),
+    );
+    output.hidden = false;
+  });
+
+  form.addEventListener('input', hide);
+  find('[data-swap]', form).addEventListener('click', () => {
+    [before.value, after.value] = [after.value, before.value];
+    hide();
+  });
+  find('[data-clear]', form).addEventListener('click', () => {
+    before.value = '';
+    after.value = '';
+    hide();
+    before.focus();
+  });
+</script>
+
+<style>
+  .compare-inputs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: 20px;
+  }
+
+  .diff {
+    max-height: 620px;
+    padding: 16px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .diff :global(ins) {
+    background: var(--good-soft);
+    color: var(--good);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+
+  .diff :global(del) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+</style>

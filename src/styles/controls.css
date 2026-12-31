@@ -124,6 +124,7 @@ legend {
   resize: vertical;
 }
 
+.input-code,
 .textarea-code,
 .code-output {
   font-family: var(--mono);

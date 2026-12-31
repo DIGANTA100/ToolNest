@@ -1,0 +1,75 @@
+<form class="stack" id="url-encoder">
+  <fieldset>
+    <legend>What to do</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="part" checked /><span>Encode a value<small>For one part of an address</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="whole" /><span>Encode a whole address<small>Keeps : / ? & and =</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="decode" /><span>Decode<small>Makes it readable again</small></span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="ue-input">Text or address</label>
+    <textarea id="ue-input" class="textarea textarea-code" spellcheck="false" autocapitalize="off"></textarea>
+  </div>
+  <label class="check" data-decode-only hidden><input type="checkbox" name="plus" checked /> Treat + as a space</label>
+  <div class="message" role="status" data-status hidden></div>
+  <div class="field">
+    <label for="ue-output">Result</label>
+    <textarea id="ue-output" class="textarea textarea-code" readonly spellcheck="false"></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-copy="#ue-output">Copy result</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+  <section data-parts hidden>
+    <h2>Values in this address</h2>
+    <div class="table-wrap"><table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</form>
+
+<script>
+  import { el, find, wireCopyButtons } from '@/client/dom';
+  import { live, statusBox } from '@/client/status';
+  import { decodeUrl, encodeUrl, queryParts } from '@/lib/dev/encode';
+
+  const form = find<HTMLFormElement>('#url-encoder');
+  const input = find<HTMLTextAreaElement>('#ue-input');
+  const output = find<HTMLTextAreaElement>('#ue-output');
+  const parts = find('[data-parts]', form);
+  const status = statusBox(find('[data-status]', form));
+
+  function update() {
+    const options = new FormData(form);
+    const mode = options.get('mode');
+    find('[data-decode-only]', form).hidden = mode !== 'decode';
+    status.clear();
+    output.value = '';
+    try {
+      output.value = mode === 'decode' ? decodeUrl(input.value, options.has('plus')) : encodeUrl(input.value, mode === 'whole');
+    } catch (error) {
+      status.fail(error);
+    }
+    const found = mode === 'part' ? [] : queryParts(input.value.trim());
+    parts.hidden = found.length === 0;
+    find('tbody', parts).replaceChildren(...found.map(([name, value]) => el('tr', {}, el('td', {}, name), el('td', {}, value))));
+  }
+
+  live(form, update);
+  find('[data-clear]', form).addEventListener('click', () => {
+    input.value = '';
+    update();
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>
+
+<style>
+  .textarea {
+    min-height: 130px;
+  }
+
+  h2 {
+    margin-bottom: 8px;
+    font-size: 1.12rem;
+  }
+</style>

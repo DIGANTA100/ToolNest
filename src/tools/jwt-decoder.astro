@@ -1,0 +1,75 @@
+<form class="stack" id="jwt-decoder">
+  <div class="field">
+    <label for="jw-input">Your token</label>
+    <textarea id="jw-input" class="textarea textarea-code" placeholder="eyJhbGciOi…" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  </div>
+  <div class="actions"><button type="button" class="btn btn-quiet" data-clear>Clear</button></div>
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-result hidden>
+    <p class="message message-warn">The signature has not been checked. Anyone can write a token with any content, so don’t trust it because it can be read here.</p>
+    <div class="value-list" data-times></div>
+    <div class="field">
+      <span class="label" id="jw-payload-label">Payload</span>
+      <pre class="code-output" id="jw-payload" tabindex="0" role="group" aria-labelledby="jw-payload-label"></pre>
+    </div>
+    <div class="field">
+      <span class="label" id="jw-header-label">Header</span>
+      <pre class="code-output" id="jw-header" tabindex="0" role="group" aria-labelledby="jw-header-label"></pre>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-copy="#jw-payload">Copy payload</button>
+      <button type="button" class="btn" data-copy="#jw-header">Copy header</button>
+    </div>
+  </div>
+</form>
+
+<script>
+  import { el, find, wireCopyButtons } from '@/client/dom';
+  import { live, statusBox } from '@/client/status';
+  import { decodeJwt } from '@/lib/dev/encode';
+  import { relativeTime } from '@/lib/dev/time';
+
+  const form = find<HTMLFormElement>('#jwt-decoder');
+  const input = find<HTMLTextAreaElement>('#jw-input');
+  const result = find('[data-result]', form);
+  const status = statusBox(find('[data-status]', form));
+  const times: [string, string][] = [['iat', 'Issued'], ['nbf', 'Valid from'], ['exp', 'Expires']];
+
+  live(form, () => {
+    status.clear();
+    result.hidden = true;
+    if (!input.value.trim()) return;
+    try {
+      const { header, payload } = decodeJwt(input.value);
+      find('#jw-header').textContent = JSON.stringify(header, null, 2);
+      find('#jw-payload').textContent = JSON.stringify(payload, null, 2);
+      const dates = times.flatMap(([key, label]) => {
+        const seconds = payload[key];
+        const date = typeof seconds === 'number' ? new Date(seconds * 1000) : null;
+        if (!date || Number.isNaN(date.getTime())) return [];
+        const when = `${date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' })} (${relativeTime(date)})`;
+        return [el('div', {}, el('span', { class: 'value-name' }, label), el('strong', {}, when))];
+      });
+      find('[data-times]', form).replaceChildren(...dates);
+      find('[data-times]', form).hidden = dates.length === 0;
+      const expired = typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+      if (expired) status.say('info', 'This token has expired.');
+      result.hidden = false;
+    } catch (error) {
+      status.fail(error);
+    }
+  });
+  find('[data-clear]', form).addEventListener('click', () => {
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>
+
+<style>
+  .textarea {
+    min-height: 140px;
+    overflow-wrap: anywhere;
+  }
+</style>

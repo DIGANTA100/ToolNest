@@ -1,0 +1,87 @@
+<form class="stack" id="loan-calculator">
+  <div class="fields">
+    <div class="field"><label for="lo-amount">Loan amount</label><input id="lo-amount" class="input" type="text" inputmode="decimal" value="500,000" autocomplete="off" /></div>
+    <div class="field"><label for="lo-rate">Interest for one year (%)</label><input id="lo-rate" class="input" type="text" inputmode="decimal" value="12" autocomplete="off" /></div>
+    <div class="field"><label for="lo-time">Time to pay back</label><input id="lo-time" class="input" type="text" inputmode="numeric" value="3" autocomplete="off" /></div>
+    <div class="field"><label for="lo-unit">Counted in</label><select id="lo-unit" class="select"><option value="12">Years</option><option value="1">Months</option></select></div>
+  </div>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="stack" data-result>
+    <div class="answer" role="status">
+      <p class="muted">Monthly payment (EMI)</p>
+      <p class="answer-main" data-payment></p>
+    </div>
+    <dl class="stats">
+      <div><dt>Total interest</dt><dd data-interest></dd></div>
+      <div><dt>Total to pay back</dt><dd data-total></dd></div>
+    </dl>
+    <details>
+      <summary>Show every month</summary>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Month</th><th class="number">Interest</th><th class="number">Paid off</th><th class="number">Still to pay</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+</form>
+
+<script>
+  import { el, find } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { loan, money } from '@/lib/calc/money';
+  import { readNumber } from '@/lib/calc/numbers';
+
+  const form = find<HTMLFormElement>('#loan-calculator');
+  const read = (id: string) => readNumber(find<HTMLInputElement>(`#lo-${id}`).value);
+
+  function problem(amount: number | null, rate: number | null, months: number): string {
+    if (amount === null || amount <= 0) return 'Enter the loan amount as a number above zero.';
+    if (rate === null || rate < 0 || rate > 200) return 'Enter the yearly interest as a number from 0 to 200.';
+    if (!Number.isInteger(months) || months < 1 || months > 600) return 'Enter a time from 1 month to 50 years, in whole months.';
+    return '';
+  }
+
+  live(form, () => {
+    const amount = read('amount');
+    const rate = read('rate');
+    const months = Number(((read('time') ?? 0) * Number(find<HTMLSelectElement>('#lo-unit').value)).toFixed(6));
+    const message = problem(amount, rate, months);
+    const error = find('[data-error]', form);
+    error.hidden = !message;
+    error.textContent = message;
+    find('[data-result]', form).hidden = !!message;
+    if (message) return;
+    const result = loan(amount!, rate!, months);
+    find('[data-payment]', form).textContent = money(result.payment);
+    find('[data-interest]', form).textContent = money(result.interest);
+    find('[data-total]', form).textContent = money(result.total);
+    find('tbody', form).replaceChildren(
+      ...result.rows.map((row) =>
+        el(
+          'tr',
+          {},
+          el('td', {}, String(row.month)),
+          el('td', { class: 'number' }, money(row.interest)),
+          el('td', { class: 'number' }, money(row.principal)),
+          el('td', { class: 'number' }, money(row.balance)),
+        ),
+      ),
+    );
+  });
+</script>
+
+<style>
+  summary {
+    padding: 8px 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  @media (max-width: 480px) {
+    .table-wrap {
+      font-size: 0.9rem;
+    }
+  }
+</style>

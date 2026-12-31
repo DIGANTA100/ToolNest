@@ -1,0 +1,93 @@
+<form class="stack" id="base64">
+  <fieldset>
+    <legend>What to do</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="encode" checked /><span>Text to Base64</span></label>
+      <label class="choice"><input type="radio" name="mode" value="decode" /><span>Base64 to text</span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="b6-input" data-input-label>Your text</label>
+    <textarea id="b6-input" class="textarea textarea-code" spellcheck="false" autocapitalize="off"></textarea>
+  </div>
+  <label class="check" data-encode-only><input type="checkbox" name="url" /> Make it safe for web addresses (no +, / or =)</label>
+  <div class="actions" data-encode-only>
+    <button type="button" class="btn" data-open>Encode a file</button>
+  </div>
+  <input type="file" hidden data-file />
+  <div class="message" role="status" data-status hidden></div>
+  <div class="field">
+    <label for="b6-output">Result</label>
+    <textarea id="b6-output" class="textarea textarea-code" readonly spellcheck="false"></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-copy="#b6-output">Copy result</button>
+    <button type="button" class="btn" data-save hidden>Download the file</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+</form>
+
+<script>
+  import { downloadBlob, find, wireCopyButtons } from '@/client/dom';
+  import { live, statusBox, wireFileButton } from '@/client/status';
+  import { base64ToBytes, bytesToBase64, bytesToText, encodeBase64 } from '@/lib/dev/encode';
+  import { detectKind } from '@/lib/file-type';
+  import { formatBytes } from '@/lib/format';
+
+  const form = find<HTMLFormElement>('#base64');
+  const input = find<HTMLTextAreaElement>('#b6-input');
+  const output = find<HTMLTextAreaElement>('#b6-output');
+  const save = find<HTMLButtonElement>('[data-save]', form);
+  const status = statusBox(find('[data-status]', form));
+  let binary: Uint8Array<ArrayBuffer> | null = null;
+
+  function update() {
+    const options = new FormData(form);
+    const encode = options.get('mode') === 'encode';
+    find('[data-input-label]', form).textContent = encode ? 'Your text' : 'Your Base64';
+    for (const node of form.querySelectorAll<HTMLElement>('[data-encode-only]')) node.hidden = !encode;
+    status.clear();
+    binary = null;
+    output.value = '';
+    save.hidden = true;
+    if (!input.value) return;
+    try {
+      if (encode) {
+        output.value = encodeBase64(input.value, options.has('url'));
+        return;
+      }
+      const bytes = base64ToBytes(input.value);
+      const text = bytesToText(bytes);
+      if (text !== null) {
+        output.value = text;
+        return;
+      }
+      binary = bytes;
+      save.hidden = false;
+      status.say('info', `This is a file of ${formatBytes(bytes.length)}, not text. You can download it.`);
+    } catch (error) {
+      status.fail(error);
+    }
+  }
+
+  live(form, update);
+  wireFileButton(
+    find('[data-open]', form),
+    find<HTMLInputElement>('[data-file]', form),
+    async (file) => {
+      input.value = '';
+      output.value = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+      status.say('good', `${file.name} (${formatBytes(file.size)}) was encoded.`);
+    },
+    { maxBytes: 10 * 1024 * 1024, onTooLarge: (message) => status.say('error', message) },
+  );
+  save.addEventListener('click', () => {
+    if (binary) downloadBlob(new Blob([binary]), `decoded.${detectKind(binary) ?? 'bin'}`);
+  });
+  find('[data-clear]', form).addEventListener('click', () => {
+    input.value = '';
+    update();
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>

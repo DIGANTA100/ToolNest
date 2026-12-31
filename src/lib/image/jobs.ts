@@ -1,9 +1,10 @@
-import { compressImage } from './compress';
+import { compressImage, type CompressOptions } from './compress';
+import { convertImage, type ConvertOptions } from './convert';
 
 /** Every picture job by name, shared by the worker and the page fallback. */
 export const imageJobs = {
-  compress: (payload: { file: Blob; options: Parameters<typeof compressImage>[1] }) =>
-    compressImage(payload.file, payload.options),
+  compress: (payload: { file: Blob; options: CompressOptions }) => compressImage(payload.file, payload.options),
+  convert: (payload: { file: Blob; options: ConvertOptions }) => convertImage(payload.file, payload.options),
 };
 
 export type ImageJobs = typeof imageJobs;

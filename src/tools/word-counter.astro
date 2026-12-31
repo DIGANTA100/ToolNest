@@ -1,0 +1,61 @@
+---
+const stats = [
+  ['words', 'Words'],
+  ['characters', 'Characters'],
+  ['charactersNoSpaces', 'Without spaces'],
+  ['visibleLetters', 'Visible letters'],
+  ['sentences', 'Sentences'],
+  ['paragraphs', 'Paragraphs'],
+  ['readingSeconds', 'Reading time'],
+  ['speakingSeconds', 'Speaking time'],
+];
+---
+
+<div class="stack" id="word-counter">
+  <div class="field">
+    <label for="wc-text">Your text</label>
+    <textarea id="wc-text" class="textarea" placeholder="Type or paste your text here" spellcheck="false"></textarea>
+  </div>
+  <dl class="stats">
+    {stats.map(([key, label]) => <div><dt>{label}</dt><dd data-stat={key}>0</dd></div>)}
+  </dl>
+  <p data-top hidden></p>
+  <div class="actions">
+    <button type="button" class="btn" data-copy="#wc-text">Copy text</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+</div>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { countText, formatDuration, topWords, type TextStats } from '@/lib/text/count';
+
+  const root = find('#word-counter');
+  const input = find<HTMLTextAreaElement>('#wc-text');
+  const top = find('[data-top]', root);
+  let timer = 0;
+
+  function update() {
+    const stats = countText(input.value);
+    for (const cell of root.querySelectorAll<HTMLElement>('[data-stat]')) {
+      const key = cell.dataset.stat as keyof TextStats;
+      cell.textContent = key.endsWith('Seconds') ? formatDuration(stats[key]) : stats[key].toLocaleString('en');
+    }
+    const words = topWords(input.value);
+    top.hidden = words.length === 0;
+    top.textContent = `Most used: ${words.map(({ word, count }) => `${word} (${count})`).join(', ')}`;
+  }
+
+  input.addEventListener('input', () => {
+    // Long texts are counted after a short pause so typing stays smooth.
+    clearTimeout(timer);
+    timer = window.setTimeout(update, input.value.length > 20_000 ? 250 : 0);
+  });
+  find('[data-clear]', root).addEventListener('click', () => {
+    input.value = '';
+    update();
+    input.focus();
+  });
+  wireCopyButtons(root);
+  update();
+</script>

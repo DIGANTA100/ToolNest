@@ -4,7 +4,7 @@ import { runInWorker, type Progress } from '@/workers/protocol';
 import type { FileItem, OutputFile } from './file-tool';
 
 /** Older Safari versions have no canvas in workers. */
-function workerCanDraw(): boolean {
+export function workerCanDraw(): boolean {
   try {
     return typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('2d') !== null;
   } catch {

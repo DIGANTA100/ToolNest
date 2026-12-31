@@ -1,0 +1,104 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="compress-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Compress PDF">
+  <fieldset>
+    <legend>How much to compress</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="level" value="light" /><span>Light<small>Best picture quality</small></span></label>
+      <label class="choice"><input type="radio" name="level" value="medium" checked /><span>Medium<small>Good for email</small></span></label>
+      <label class="choice"><input type="radio" name="level" value="strong" /><span>Strong<small>Pages become pictures</small></span></label>
+    </div>
+  </fieldset>
+  <p class="message message-warn" data-strong hidden>
+    Strong mode turns every page into a picture. You can no longer select, search or copy the text, and links and form
+    fields stop working. Use it for scans, or when size is all that matters.
+  </p>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { inspectPdf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { canvasToBlob, drawPage, openPdf } from '@/client/pdf-view';
+  import { workerCanDraw } from '@/client/image-job';
+  import { find } from '@/client/dom';
+  import { baseName } from '@/lib/format';
+  import type { PdfCompressOptions } from '@/lib/pdf/compress';
+  import type { Progress } from '@/workers/protocol';
+
+  const levels = {
+    light: { quality: 0.8, maxSide: 2400 },
+    medium: { quality: 0.62, maxSide: 1500 },
+  };
+
+  async function shrinkPictures(bytes: Uint8Array, options: PdfCompressOptions, signal: AbortSignal, progress: Progress) {
+    if (workerCanDraw()) {
+      return pdfJob<{ bytes: Uint8Array; pictures: number }>(
+        'compress',
+        { bytes, options },
+        { signal, progress, transfer: [bytes] },
+      );
+    }
+    // Older Safari versions can only draw on the page itself.
+    const { compressPdf } = await import('@/lib/pdf/compress');
+    return compressPdf(bytes, options, (fraction, label) => {
+      signal.throwIfAborted();
+      progress(fraction, label);
+    });
+  }
+
+  async function flatten(file: File, signal: AbortSignal, progress: Progress): Promise<Uint8Array> {
+    const pdf = await openPdf(await readBytes(file));
+    const pages: { jpeg: Uint8Array; width: number; height: number }[] = [];
+    try {
+      for (let number = 1; number <= pdf.numPages; number += 1) {
+        signal.throwIfAborted();
+        progress(number / (pdf.numPages + 2), `Drawing page ${number} of ${pdf.numPages}`);
+        const { canvas, width, height } = await drawPage(await pdf.getPage(number), 110 / 72);
+        pages.push({ jpeg: await readBytes(await canvasToBlob(canvas, 'image/jpeg', 0.55)), width, height });
+      }
+    } finally {
+      void pdf.loadingTask.destroy();
+    }
+    return pdfJob<Uint8Array>('fromJpegs', { pages }, { signal, transfer: pages.map((page) => page.jpeg) });
+  }
+
+  const { form } = createFileTool(find('#compress-pdf'), {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    async run({ items: [{ file }], options, signal, progress }) {
+      const level = String(options.get('level'));
+      let output: Uint8Array;
+      let pictures = 0;
+      if (level === 'strong') {
+        output = await flatten(file, signal, progress);
+      } else {
+        const bytes = await readBytes(file);
+        const result = await shrinkPictures(bytes, levels[level as keyof typeof levels], signal, progress);
+        output = result.bytes;
+        pictures = result.pictures;
+      }
+      // Saving a few bytes is not worth handing over a changed file.
+      if (output.length > file.size * 0.98) {
+        return {
+          title: 'This PDF is already compact',
+          note:
+            level === 'strong'
+              ? 'Even as pictures, the pages would not be smaller, so here is your original file.'
+              : 'Its pictures can’t be made much smaller at this level, so here is your original file. Text takes up very little space.',
+          files: [{ name: file.name, blob: file, before: file.size }],
+        };
+      }
+      return {
+        title: 'Your PDF is smaller',
+        note: level !== 'strong' && pictures > 0 ? 'The text is unchanged and can still be selected.' : undefined,
+        files: [{ name: `${baseName(file.name)}-compressed.pdf`, blob: pdfBlob(output), before: file.size }],
+      };
+    },
+  });
+
+  form.addEventListener('change', () => {
+    find('[data-strong]', form).hidden = new FormData(form).get('level') !== 'strong';
+  });
+</script>

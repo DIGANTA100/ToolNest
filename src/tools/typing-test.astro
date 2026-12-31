@@ -1,0 +1,168 @@
+<form class="stack" id="typing-test">
+  <div class="fields" data-options>
+    <div class="field">
+      <label for="tt-language">Language</label>
+      <select id="tt-language" class="select"><option value="en">English</option><option value="bn">বাংলা (Bangla)</option></select>
+    </div>
+    <div class="field">
+      <label for="tt-time">Time</label>
+      <select id="tt-time" class="select"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option></select>
+    </div>
+  </div>
+  <p class="passage" data-passage></p>
+  <div class="field">
+    <label for="tt-input">Type the text here. The time starts with your first letter.</label>
+    <textarea id="tt-input" class="textarea" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+  </div>
+  <div class="actions row">
+    <button type="button" class="btn" data-new>New text</button>
+    <p class="clock">Time left: <strong role="timer" aria-live="off" data-clock></strong></p>
+  </div>
+  <div class="stack" data-result hidden>
+    <div class="answer" role="status">
+      <p class="muted">Your speed</p>
+      <p class="answer-main" data-speed></p>
+    </div>
+    <dl class="stats">
+      <div><dt>Accuracy</dt><dd data-accuracy></dd></div>
+      <div><dt>Correct words</dt><dd data-correct></dd></div>
+      <div><dt>Wrong words</dt><dd data-wrong></dd></div>
+    </dl>
+  </div>
+</form>
+
+<script>
+  import { el, find } from '@/client/dom';
+  import { clock } from '@/lib/utility/duration';
+  import { passages, scoreTyping, type TypingLanguage } from '@/lib/utility/typing';
+
+  const form = find<HTMLFormElement>('#typing-test');
+  const language = find<HTMLSelectElement>('#tt-language');
+  const time = find<HTMLSelectElement>('#tt-time');
+  const input = find<HTMLTextAreaElement>('#tt-input');
+  const passage = find('[data-passage]', form);
+  const watch = find('[data-clock]', form);
+  let target = '';
+  let words: HTMLElement[] = [];
+  let startedAt = 0;
+  let timer = 0;
+  let last = -1;
+
+  const limit = () => Number(time.value) * 1000;
+
+  function prepare() {
+    clearInterval(timer);
+    startedAt = 0;
+    const list = passages[language.value as TypingLanguage];
+    // Never the same text twice in a row. The others follow, so fast typists don't run out.
+    let first = Math.floor(Math.random() * list.length);
+    if (first === last) first = (first + 1) % list.length;
+    last = first;
+    target = [...list.slice(first), ...list.slice(0, first)].join(' ');
+    words = target.split(' ').map((word) => el('span', {}, word));
+    passage.replaceChildren(...words.flatMap((word) => [word, ' ']));
+    passage.lang = language.value;
+    passage.scrollTop = 0;
+    input.lang = language.value;
+    input.value = '';
+    input.readOnly = false;
+    watch.textContent = clock(limit());
+    find('[data-result]', form).hidden = true;
+    mark();
+  }
+
+  function mark() {
+    const typed = input.value.normalize('NFC').split(/\s+/);
+    const current = typed.length - 1;
+    words.forEach((node, index) => {
+      const right = typed[index] === node.textContent!.normalize('NFC');
+      node.className = index < current ? (right ? 'is-right' : 'is-wrong') : index === current ? 'is-current' : '';
+    });
+    const node = words[current];
+    if (node) passage.scrollTop = node.offsetTop - passage.offsetTop - node.offsetHeight;
+  }
+
+  function finish(seconds: number) {
+    clearInterval(timer);
+    startedAt = 0;
+    input.readOnly = true;
+    const score = scoreTyping(target, input.value, seconds);
+    find('[data-speed]', form).textContent = `${Math.round(score.speed)} words per minute`;
+    find('[data-accuracy]', form).textContent = `${Math.floor(score.accuracy)}%`;
+    find('[data-correct]', form).textContent = String(score.correctWords);
+    find('[data-wrong]', form).textContent = String(score.wrongWords);
+    const result = find('[data-result]', form);
+    result.hidden = false;
+    result.scrollIntoView({ block: 'nearest' });
+  }
+
+  function tick() {
+    const left = Math.max(0, startedAt + limit() - Date.now());
+    watch.textContent = clock(Math.ceil(left / 1000) * 1000);
+    if (left === 0) finish(limit() / 1000);
+  }
+
+  input.addEventListener('input', () => {
+    if (!startedAt && input.value) {
+      startedAt = Date.now();
+      timer = window.setInterval(tick, 200);
+    }
+    mark();
+    if (input.value.trim().split(/\s+/).length >= words.length && input.value.normalize('NFC').trim() === target.normalize('NFC')) {
+      finish((Date.now() - startedAt) / 1000);
+    }
+  });
+  // Pasting the text would not measure anything.
+  input.addEventListener('paste', (event) => event.preventDefault());
+  input.addEventListener('drop', (event) => event.preventDefault());
+  language.addEventListener('change', prepare);
+  time.addEventListener('change', prepare);
+  form.addEventListener('submit', (event) => event.preventDefault());
+  find('[data-new]', form).addEventListener('click', () => {
+    prepare();
+    input.focus();
+  });
+  prepare();
+</script>
+
+<style>
+  .passage {
+    position: relative;
+    max-height: 9.2em;
+    padding: 14px 16px;
+    overflow: hidden auto;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+    font-size: 1.2rem;
+    line-height: 1.8;
+    user-select: none;
+  }
+
+  .passage :global(.is-current) {
+    border-radius: 3px;
+    background: var(--yolk);
+    color: #10272c;
+  }
+
+  .passage :global(.is-right) {
+    color: var(--good);
+  }
+
+  .passage :global(.is-wrong) {
+    color: var(--danger);
+    text-decoration: underline;
+  }
+
+  .textarea {
+    min-height: 120px;
+    font-size: 1.1rem;
+  }
+
+  .row {
+    align-items: center;
+  }
+
+  .clock strong {
+    font-variant-numeric: tabular-nums;
+  }
+</style>

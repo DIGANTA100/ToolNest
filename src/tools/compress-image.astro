@@ -1,0 +1,95 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="compress-image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="pictures" action="Compress" multiple>
+  <fieldset>
+    <legend>How to compress</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="quality" checked /><span>By quality<small>Good for websites and sharing</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="target" /><span>To a set size<small>Good for forms with a KB limit</small></span></label>
+    </div>
+  </fieldset>
+  <div class="fields">
+    <div class="field" data-mode="quality">
+      <label for="ci-quality">Quality: <output data-quality-value>75</output>%</label>
+      <input id="ci-quality" name="quality" type="range" min="20" max="95" step="5" value="75" />
+      <p class="field-help">Lower quality makes a smaller file. Below 50% the loss becomes easy to see.</p>
+    </div>
+    <div class="field" data-mode="target" hidden>
+      <label for="ci-target">Largest size in KB</label>
+      <input id="ci-target" name="target" class="input" type="number" inputmode="numeric" min="5" max="20000" value="200" />
+      <p class="field-help">If quality alone isn’t enough, the picture’s width and height are reduced too.</p>
+    </div>
+    <fieldset class="field">
+      <legend>Save as</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="format" value="auto" checked /><span>Best fit<small data-auto-help>Keeps JPG and WebP, turns PNG into WebP</small></span></label>
+        <label class="choice"><input type="radio" name="format" value="image/jpeg" /><span>JPG<small>Opens everywhere</small></span></label>
+        <label class="choice"><input type="radio" name="format" value="image/webp" /><span>WebP<small>Smallest</small></span></label>
+      </div>
+    </fieldset>
+  </div>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { canSaveWebp, forEachImage, imageJob, limitFormats, typeOf } from '@/client/image-job';
+  import { find } from '@/client/dom';
+  import { UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+  import { extensions, type OutputType } from '@/lib/image/canvas';
+
+  const root = find('#compress-image');
+  limitFormats(root);
+  if (!canSaveWebp()) find('[data-auto-help]', root).textContent = 'Saves every picture as JPG';
+
+  const { form } = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    thumbnails: true,
+    zipName: 'compressed-images.zip',
+    async run({ items, options, signal, progress }) {
+      const targetMode = options.get('mode') === 'target';
+      const target = Number(options.get('target'));
+      if (targetMode && !(target >= 5 && target <= 20000)) {
+        throw new UserError('Enter a size between 5 and 20,000 KB.');
+      }
+      const files = await forEachImage(items, { signal, progress }, async (item) => {
+        const { file } = item;
+        const original = typeOf(item);
+        const smallest: OutputType = canSaveWebp() ? 'image/webp' : 'image/jpeg';
+        const format = String(options.get('format'));
+        const type = format === 'auto' ? (original === 'image/jpeg' ? original : smallest) : (format as OutputType);
+        const targetBytes = targetMode ? target * 1024 : undefined;
+
+        if (targetBytes && file.size <= targetBytes && (format === 'auto' || type === original)) {
+          return { name: file.name, blob: file, before: file.size, note: 'Already small enough, so it was not changed' };
+        }
+        const result = await imageJob(
+          'compress',
+          { file, options: { type, quality: Number(options.get('quality')) / 100, targetBytes } },
+          signal,
+        );
+        if (result.blob.size >= file.size && (format === 'auto' || type === original)) {
+          return { name: file.name, blob: file, before: file.size, note: 'Could not be made smaller, so you get the original' };
+        }
+        const notes: string[] = [];
+        if (result.resized) notes.push(`Resized to ${result.width} × ${result.height} px`);
+        if (!result.reachedTarget) notes.push('This is as small as it can go');
+        return {
+          name: `${baseName(file.name)}-compressed.${extensions[type]}`,
+          blob: result.blob,
+          before: file.size,
+          note: notes.join('. '),
+        };
+      });
+      return { files, title: files.length > 1 ? 'Your pictures are ready' : 'Your picture is ready' };
+    },
+  });
+
+  form.addEventListener('input', () => {
+    const mode = String(new FormData(form).get('mode'));
+    for (const part of form.querySelectorAll<HTMLElement>('[data-mode]')) part.hidden = part.dataset.mode !== mode;
+    find('[data-quality-value]', form).textContent = find<HTMLInputElement>('#ci-quality', form).value;
+  });
+</script>

@@ -1,0 +1,49 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="rotate-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Save rotated PDF">
+  <Fragment slot="stage">
+    <div class="actions" role="group" aria-label="Turn every page">
+      <button type="button" class="btn" data-turn="-90">Turn all left</button>
+      <button type="button" class="btn" data-turn="90">Turn all right</button>
+      <button type="button" class="btn" data-turn="180">Turn all upside down</button>
+    </div>
+    <p class="field-help">To turn one page, use the button under it.</p>
+    <ul class="page-grid" data-pages></ul>
+  </Fragment>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { createPageGrid } from '@/client/page-grid';
+  import { inspectPdf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { find } from '@/client/dom';
+  import { explain, UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+
+  const root = find('#rotate-pdf');
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    onChange([item]) {
+      if (item) grid.open(item.file).catch((error) => tool.showError(explain(error)));
+      else grid.close();
+    },
+    async run({ items: [item], signal, progress }) {
+      const plan = grid.plan();
+      const turned = plan.filter((page) => page.rotate).length;
+      if (turned === 0) throw new UserError('No page has been turned yet. Turn at least one page, then save.');
+      const bytes = await readBytes(item.file);
+      const output = await pdfJob<Uint8Array>('rotate', { bytes, plan }, { signal, progress, transfer: [bytes] });
+      return {
+        title: 'Your rotated PDF is ready',
+        files: [{ name: `${baseName(item.file.name)}-rotated.pdf`, blob: pdfBlob(output), note: `${plural(turned, 'page')} turned` }],
+      };
+    },
+  });
+  const grid = createPageGrid(find('[data-pages]', root), { edit: false, onChange: tool.clearResult });
+  for (const button of root.querySelectorAll<HTMLElement>('[data-turn]')) {
+    button.addEventListener('click', () => grid.turnAll(Number(button.dataset.turn)));
+  }
+</script>

@@ -1,0 +1,133 @@
+<form class="stack" id="json-formatter">
+  <div class="field">
+    <label for="jf-input">Your JSON</label>
+    <textarea id="jf-input" class="textarea textarea-code" placeholder={'{"name": "ToolNest", "free": true}'} spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  </div>
+  <div class="fields">
+    <div class="field">
+      <label for="jf-indent">Indent with</label>
+      <select id="jf-indent" name="indent" class="select">
+        <option value="2">2 spaces</option>
+        <option value="4">4 spaces</option>
+        <option value="tab">Tabs</option>
+      </select>
+    </div>
+    <label class="check"><input type="checkbox" name="sort" /> Sort names from A to Z</label>
+  </div>
+  <div class="actions">
+    <button type="submit" class="btn btn-primary" value="format">Format and check</button>
+    <button type="submit" class="btn" value="minify">Make compact</button>
+    <button type="button" class="btn" data-open>Open a file</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+  <input type="file" accept=".json,.geojson,.webmanifest,.txt,application/json" hidden data-file />
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-output hidden>
+    <pre class="code-output" id="jf-output" tabindex="0" aria-label="Formatted JSON"></pre>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-copy="#jf-output">Copy</button>
+      <button type="button" class="btn" data-save>Download</button>
+    </div>
+  </div>
+</form>
+
+<script>
+  import { downloadBlob, el, find, wireCopyButtons } from '@/client/dom';
+  import { explain } from '@/lib/errors';
+  import { formatBytes } from '@/lib/format';
+  import { JsonError, parseJson, printJson, repeatedKeys } from '@/lib/dev/json';
+
+  const form = find<HTMLFormElement>('#json-formatter');
+  const input = find<HTMLTextAreaElement>('#jf-input');
+  const output = find('#jf-output');
+  const panel = find('[data-output]', form);
+  const status = find('[data-status]', form);
+  const picker = find<HTMLInputElement>('[data-file]', form);
+
+  function say(kind: string, ...content: (Node | string)[]) {
+    status.className = `message ${kind}`;
+    status.replaceChildren(...content);
+    status.hidden = false;
+  }
+
+  function showError(error: JsonError) {
+    const line = input.value.split('\n')[error.line - 1] ?? '';
+    // Only the part around the mistake is shown, because a line can be huge.
+    const from = Math.max(0, error.column - 41);
+    const excerpt = line.slice(from, error.column + 30);
+    const pointer = `${' '.repeat(error.column - 1 - from)}^`;
+    const jump = el('button', { type: 'button', class: 'btn btn-small' }, 'Go to the mistake');
+    jump.addEventListener('click', () => {
+      input.focus();
+      input.setSelectionRange(error.position, error.position + 1);
+    });
+    say(
+      'message-error',
+      el('strong', {}, `Line ${error.line}, column ${error.column}: `),
+      `${error.message}.`,
+      el('pre', { class: 'json-excerpt' }, `${excerpt}\n${pointer}`),
+      jump,
+    );
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const compact = (event.submitter as HTMLButtonElement | null)?.value === 'minify';
+    const options = new FormData(form);
+    const indent = compact ? '' : options.get('indent') === 'tab' ? '\t' : ' '.repeat(Number(options.get('indent')));
+    try {
+      const node = parseJson(input.value);
+      const text = printJson(node, indent, options.has('sort'));
+      output.textContent = text;
+      panel.hidden = false;
+      const repeated = repeatedKeys(node);
+      const size = formatBytes(new Blob([text]).size);
+      if (repeated.length > 0) {
+        say('message-warn', `The JSON is valid, but ${repeated.slice(0, 5).join(', ')} appears more than once in the same object. Most programs keep only the last one.`);
+      } else {
+        say('message-good', `The JSON is valid. The result is ${size}.`);
+      }
+    } catch (error) {
+      panel.hidden = true;
+      if (error instanceof JsonError) showError(error);
+      else say('message-error', explain(error));
+    }
+  });
+
+  find('[data-open]', form).addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const file = picker.files?.[0];
+    picker.value = '';
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      say('message-error', `This file is ${formatBytes(file.size)}. The largest file this page can show is 20 MB.`);
+      return;
+    }
+    input.value = (await file.text()).replace(/^﻿/, '');
+    form.requestSubmit();
+  });
+  find('[data-save]', form).addEventListener('click', () =>
+    downloadBlob(new Blob([output.textContent ?? ''], { type: 'application/json' }), 'formatted.json'),
+  );
+  find('[data-clear]', form).addEventListener('click', () => {
+    input.value = '';
+    panel.hidden = true;
+    status.hidden = true;
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>
+
+<style>
+  .fields {
+    align-items: end;
+  }
+
+  .message :global(.json-excerpt) {
+    margin: 10px 0;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    line-height: 1.4;
+  }
+</style>

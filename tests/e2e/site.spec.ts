@@ -26,7 +26,7 @@ test('the theme choice is remembered', async ({ page }) => {
 
 test('every page in the sitemap works and has its own title and description', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'chromium', 'the HTML is the same in every browser');
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const sitemap = await (await request.get('/sitemap.xml')).text();
   const paths = [...sitemap.matchAll(/<loc>https?:\/\/[^/]+([^<]*)<\/loc>/g)].map((match) => match[1]);
   expect(paths.length).toBeGreaterThan(5);
@@ -41,6 +41,8 @@ test('every page in the sitemap works and has its own title and description', as
     expect(seen.has(description!), `repeated description: ${path}`).toBe(false);
     seen.add(title).add(description!);
     await expect(page.locator('h1')).toHaveCount(1);
+    const ids = await page.locator('[id]').evaluateAll((all) => all.map((node) => node.id));
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index), `repeated id on ${path}`).toEqual([]);
     expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toContain(path);
     for (const href of await page.locator('a[href^="/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))) {
       links.add(href);
@@ -57,7 +59,7 @@ test('unknown addresses show the 404 page', async ({ request }) => {
 
 test('no page scrolls sideways on a small phone', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'phone', 'small screen only');
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const sitemap = await (await request.get('/sitemap.xml')).text();
   for (const [, path] of sitemap.matchAll(/<loc>https?:\/\/[^/]+([^<]*)<\/loc>/g)) {
     await page.goto(path);

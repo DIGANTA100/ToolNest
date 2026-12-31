@@ -1,0 +1,50 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '@/layouts/Base.astro';
+import Breadcrumbs from '@/components/Breadcrumbs.astro';
+
+const guides = (await getCollection('guides')).sort((a, b) => a.data.title.localeCompare(b.data.title));
+---
+
+<Base
+  title="Guides to files, photos and PDFs"
+  description="Short, practical guides: make a PDF small enough to send, get a photo under a KB limit, and pick the right picture format."
+>
+  <div class="wrap page">
+    <Breadcrumbs trail={[{ name: 'Home', href: '/' }]} />
+    <h1>Guides</h1>
+    <ul>
+      {
+        guides.map((guide) => (
+          <li>
+            <h2><a href={`/guides/${guide.id}/`}>{guide.data.title}</a></h2>
+            <p class="muted">{guide.data.metaDescription}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 20px;
+  }
+
+  ul {
+    max-width: 68ch;
+    margin: 20px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-block: 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  h2 {
+    margin-bottom: 4px;
+    font-size: 1.25rem;
+  }
+</style>

@@ -1,0 +1,57 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '@/layouts/Base.astro';
+import Breadcrumbs from '@/components/Breadcrumbs.astro';
+import ToolGrid from '@/components/ToolGrid.astro';
+import { getTool } from '@/data/tools';
+import { breadcrumbData } from '@/lib/seo';
+
+export async function getStaticPaths() {
+  const guides = await getCollection('guides');
+  return guides.map((guide) => ({ params: { slug: guide.id }, props: { guide } }));
+}
+
+const { guide } = Astro.props;
+const { Content } = await render(guide);
+const { title, metaDescription, tools } = guide.data;
+const linked = tools.map((id) => {
+  const tool = getTool(id);
+  if (!tool) throw new Error(`Guide "${guide.id}" links to an unknown tool: ${id}`);
+  return tool;
+});
+const structuredData = [
+  breadcrumbData([
+    { name: 'Home', path: '/' },
+    { name: 'Guides', path: '/guides/' },
+    { name: title, path: `/guides/${guide.id}/` },
+  ]),
+];
+---
+
+<Base {title} description={metaDescription} {structuredData}>
+  <div class="wrap page">
+    <Breadcrumbs trail={[{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }]} />
+    <article class="prose">
+      <h1>{title}</h1>
+      <Content />
+    </article>
+    <section>
+      <h2>Tools for this job</h2>
+      <ToolGrid tools={linked} />
+    </section>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 20px;
+  }
+
+  section {
+    margin-top: 48px;
+  }
+
+  section h2 {
+    margin-bottom: 14px;
+  }
+</style>

@@ -1,0 +1,37 @@
+---
+import Base from './Base.astro';
+import Breadcrumbs from '@/components/Breadcrumbs.astro';
+import { site } from '@/data/site';
+
+interface Props {
+  title: string;
+  description: string;
+  heading?: string;
+  /** Shows the date the legal pages were last changed. */
+  dated?: boolean;
+}
+
+const { title, description, heading = title, dated = false } = Astro.props;
+const updated = new Date(site.legalUpdated).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+<Base {title} {description}>
+  <div class="wrap page">
+    <Breadcrumbs trail={[{ name: 'Home', href: '/' }]} />
+    <article class="prose">
+      <h1>{heading}</h1>
+      {dated && <p class="muted">Last updated on {updated}</p>}
+      <slot />
+    </article>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 20px;
+  }
+
+  h1 {
+    margin-top: 4px;
+  }
+</style>

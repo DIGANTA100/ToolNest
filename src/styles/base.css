@@ -164,6 +164,19 @@ textarea {
   vertical-align: top;
 }
 
+@media (max-width: 480px) {
+  .prose table {
+    display: block;
+    overflow-x: auto;
+    font-size: 0.9rem;
+  }
+
+  .prose th,
+  .prose td {
+    padding-right: 8px;
+  }
+}
+
 .prose code {
   font-family: var(--mono);
   font-size: 0.9em;

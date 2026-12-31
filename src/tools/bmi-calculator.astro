@@ -1,0 +1,94 @@
+<form class="stack" id="bmi-calculator">
+  <fieldset>
+    <legend>Units</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="units" value="metric" checked /><span>cm and kg</span></label>
+      <label class="choice"><input type="radio" name="units" value="feet" /><span>Feet, inches and kg</span></label>
+      <label class="choice"><input type="radio" name="units" value="imperial" /><span>Feet, inches and pounds</span></label>
+    </div>
+  </fieldset>
+  <div class="fields">
+    <div class="field" data-cm><label for="bm-cm">Height (cm)</label><input id="bm-cm" class="input" type="text" inputmode="decimal" autocomplete="off" /></div>
+    <div class="field" data-ft hidden><label for="bm-ft">Height (feet)</label><input id="bm-ft" class="input" type="text" inputmode="decimal" autocomplete="off" /></div>
+    <div class="field" data-ft hidden><label for="bm-in">and inches</label><input id="bm-in" class="input" type="text" inputmode="decimal" autocomplete="off" /></div>
+    <div class="field"><label for="bm-weight" data-weight-label>Weight (kg)</label><input id="bm-weight" class="input" type="text" inputmode="decimal" autocomplete="off" /></div>
+    <div class="field">
+      <label for="bm-scale">Groups</label>
+      <select id="bm-scale" class="select">
+        <option value="general">General (WHO)</option>
+        <option value="asian">Asian adults (WHO 2004)</option>
+      </select>
+    </div>
+  </div>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="answer" role="status" data-result hidden>
+    <p class="answer-main"><span data-bmi></span> <span data-band></span></p>
+    <p data-range></p>
+  </div>
+  <div class="table-wrap">
+    <table><thead><tr><th>BMI</th><th>Group</th></tr></thead><tbody></tbody></table>
+  </div>
+  <p class="field-help">For adults aged 20 and over. This is a rough guide and not medical advice.</p>
+</form>
+
+<script>
+  import { el, find } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { bandOf, bmi, bmiBands, normalWeight, type BmiScale } from '@/lib/calc/health';
+  import { readNumber } from '@/lib/calc/numbers';
+
+  const form = find<HTMLFormElement>('#bmi-calculator');
+  const error = find('[data-error]', form);
+  const result = find('[data-result]', form);
+  const value = (id: string) => find<HTMLInputElement>(`#bm-${id}`).value;
+
+  live(form, () => {
+    const units = String(new FormData(form).get('units'));
+    const metric = units === 'metric';
+    const pounds = units === 'imperial';
+    const scale = value('scale') as BmiScale;
+    find('[data-cm]', form).hidden = !metric;
+    for (const node of form.querySelectorAll<HTMLElement>('[data-ft]')) node.hidden = metric;
+    find('[data-weight-label]', form).textContent = `Weight (${pounds ? 'pounds' : 'kg'})`;
+
+    const height = metric
+      ? (readNumber(value('cm')) ?? 0) / 100
+      : ((readNumber(value('ft')) ?? 0) * 12 + (readNumber(value('in')) ?? 0)) * 0.0254;
+    const typed = readNumber(value('weight')) ?? 0;
+    const kilograms = pounds ? typed * 0.45359237 : typed;
+
+    const complete = height > 0 && kilograms > 0;
+    const sensible = height >= 0.9 && height <= 2.6 && kilograms >= 15 && kilograms <= 500;
+    error.hidden = !complete || sensible;
+    error.textContent = 'These numbers don’t look right for an adult. Check the height, the weight and the units.';
+    result.hidden = !complete || !sensible;
+
+    let current = -1;
+    if (complete && sensible) {
+      const score = bmi(kilograms, height);
+      // The group follows the exact value, so the shown number is cut, not rounded up.
+      const shown = Math.floor(score * 10) / 10;
+      const band = bandOf(shown, scale);
+      current = bmiBands[scale].indexOf(band);
+      const [low, high] = normalWeight(height, scale).map((kg) => (pounds ? kg / 0.45359237 : kg).toFixed(1));
+      find('[data-bmi]', form).textContent = `BMI ${shown.toFixed(1)}`;
+      find('[data-band]', form).textContent = `(${band.label.toLowerCase()})`;
+      find('[data-range]', form).textContent = `For this height, the ${bmiBands[scale][1].label.toLowerCase()} is about ${low} to ${high} ${pounds ? 'pounds' : 'kg'}.`;
+    }
+    const bands = bmiBands[scale];
+    find('tbody', form).replaceChildren(
+      ...bands.map((band, index) => {
+        const next = bands[index + 1]?.from;
+        const range = index === 0 ? `Below ${next}` : next === undefined ? `${band.from} and above` : `${band.from} to ${(next - 0.1).toFixed(1)}`;
+        return el('tr', { class: index === current ? 'is-current' : undefined }, el('td', {}, range), el('td', {}, band.label));
+      }),
+    );
+  });
+</script>
+
+<style>
+  .table-wrap :global(.is-current) {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+</style>

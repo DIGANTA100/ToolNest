@@ -1,0 +1,66 @@
+---
+import { toolPath, type Tool } from '@/data/tools';
+import Icon from './Icon.astro';
+
+interface Props {
+  tool: Tool;
+}
+
+const { tool } = Astro.props;
+---
+
+<a class="tool-link" href={toolPath(tool)} style={`--tone: var(--cat-${tool.category})`}>
+  <span class="tool-icon"><Icon name={tool.icon} size={22} /></span>
+  <span class="tool-text">
+    <span class="tool-name">{tool.name}</span>
+    <span class="tool-desc">{tool.description}</span>
+  </span>
+</a>
+
+<style>
+  .tool-link {
+    display: flex;
+    gap: 14px;
+    height: 100%;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.12s;
+  }
+
+  .tool-link:hover {
+    border-color: var(--tone);
+    color: var(--ink);
+  }
+
+  .tool-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 48px;
+    /* An egg: wider at the bottom than at the top. */
+    border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%;
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+    color: var(--tone);
+  }
+
+  .tool-text {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    line-height: 1.4;
+  }
+
+  .tool-name {
+    font-weight: 600;
+  }
+
+  .tool-desc {
+    color: var(--muted);
+    font-size: 0.97rem;
+  }
+</style>

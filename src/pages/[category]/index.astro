@@ -1,0 +1,47 @@
+---
+import Base from '@/layouts/Base.astro';
+import Breadcrumbs from '@/components/Breadcrumbs.astro';
+import ToolGrid from '@/components/ToolGrid.astro';
+import { activeCategories, toolPath, toolsIn } from '@/data/tools';
+import { breadcrumbData } from '@/lib/seo';
+
+export const getStaticPaths = () =>
+  activeCategories.map((category) => ({ params: { category: category.id }, props: { category } }));
+
+const { category } = Astro.props;
+const list = toolsIn(category.id);
+const structuredData = [
+  breadcrumbData([{ name: 'Home', path: '/' }, { name: category.name, path: `/${category.id}/` }]),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    itemListElement: list.map((tool, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: tool.name,
+      url: new URL(toolPath(tool), Astro.site).href,
+    })),
+  },
+];
+---
+
+<Base title={category.title} description={category.description} {structuredData}>
+  <div class="wrap page">
+    <Breadcrumbs trail={[{ name: 'Home', href: '/' }]} />
+    <h1>{category.name}</h1>
+    <p class="lead muted">{category.description}</p>
+    <ToolGrid tools={list} />
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 24px;
+  }
+
+  .lead {
+    max-width: 62ch;
+    margin: 10px 0 28px;
+    font-size: 1.12rem;
+  }
+</style>

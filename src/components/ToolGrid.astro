@@ -1,0 +1,25 @@
+---
+import type { Tool } from '@/data/tools';
+import ToolLink from './ToolLink.astro';
+
+interface Props {
+  tools: Tool[];
+}
+
+const { tools } = Astro.props;
+---
+
+<ul class="tool-grid">
+  {tools.map((tool) => <li data-tool-id={tool.id}><ToolLink tool={tool} /></li>)}
+</ul>
+
+<style>
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+</style>

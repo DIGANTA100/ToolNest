@@ -1,0 +1,42 @@
+---
+interface Props {
+  trail: { name: string; href: string }[];
+}
+
+const { trail } = Astro.props;
+---
+
+<nav class="crumbs" aria-label="Breadcrumb">
+  <ol>
+    {trail.map((item) => <li><a href={item.href}>{item.name}</a></li>)}
+  </ol>
+</nav>
+
+<style>
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.97rem;
+  }
+
+  li + li::before {
+    content: '/';
+    margin-inline: 8px;
+    color: var(--line-strong);
+  }
+
+  a {
+    display: inline-block;
+    padding-block: 4px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+</style>

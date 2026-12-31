@@ -1,0 +1,146 @@
+---
+import Base from '@/layouts/Base.astro';
+import SearchBox from '@/components/SearchBox.astro';
+import ToolGrid from '@/components/ToolGrid.astro';
+import { activeCategories, tools, toolsIn } from '@/data/tools';
+import { site } from '@/data/site';
+
+const popular = tools.filter((tool) => tool.popular);
+const structuredData = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: site.name,
+    url: new URL('/', Astro.site).href,
+    description: site.description,
+  },
+];
+---
+
+<Base title={`${site.name}: ${site.tagline}`} description={site.description} {structuredData}>
+  <section class="intro">
+    <div class="wrap">
+      <h1>What do you need to get done?</h1>
+      <p class="lead">
+        Free tools for PDFs, photos, text and everyday sums. No account, and your files never leave your device.
+      </p>
+      <div class="intro-search">
+        <SearchBox id="home-search" placeholder="Try “merge pdf” or “count words”" large />
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap sections">
+    <section data-recent hidden aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Pick up where you left off</h2>
+      <div data-recent-list></div>
+    </section>
+
+    <section aria-labelledby="popular-heading">
+      <h2 id="popular-heading">Popular tools</h2>
+      <ToolGrid tools={popular} />
+    </section>
+
+    {
+      activeCategories.map((category) => (
+        <section aria-labelledby={`${category.id}-heading`} data-category>
+          <h2 id={`${category.id}-heading`}>
+            <a href={`/${category.id}/`}>{category.name}</a>
+          </h2>
+          <ToolGrid tools={toolsIn(category.id)} />
+        </section>
+      ))
+    }
+
+    <section class="trust" aria-labelledby="trust-heading">
+      <h2 id="trust-heading">How {site.name} treats your files</h2>
+      <div class="trust-grid">
+        <p>
+          <strong>They stay with you.</strong> Each tool runs inside your browser. We have no server that could
+          receive or store your files.
+        </p>
+        <p>
+          <strong>You can check.</strong> Load a tool, switch off your internet and use it. Tools that have finished
+          loading keep working.
+        </p>
+        <p>
+          <strong>Honest about limits.</strong> Every page says what the tool cannot do, so you don’t find out
+          halfway through.
+        </p>
+      </div>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { getRecent } from '@/client/recent';
+
+  const section = document.querySelector<HTMLElement>('[data-recent]')!;
+  const items = getRecent()
+    .slice(0, 3)
+    .map((id) => document.querySelector(`[data-category] [data-tool-id="${CSS.escape(id)}"]`))
+    .filter((item) => item !== null);
+  if (items.length > 0) {
+    const list = items[0].parentElement!.cloneNode(false) as HTMLElement;
+    list.append(...items.map((item) => item.cloneNode(true)));
+    section.querySelector('[data-recent-list]')!.append(list);
+    section.hidden = false;
+  }
+</script>
+
+<style>
+  .intro {
+    padding-block: clamp(40px, 8vw, 84px) clamp(32px, 5vw, 52px);
+    border-bottom: 1px solid var(--line);
+    background: var(--accent-soft);
+  }
+
+  .intro h1 {
+    font-size: clamp(2rem, 1.4rem + 3.2vw, 3.5rem);
+  }
+
+  .lead {
+    max-width: 56ch;
+    margin-top: 14px;
+    font-size: 1.15rem;
+  }
+
+  .intro-search {
+    max-width: 720px;
+    margin-top: 28px;
+  }
+
+  .sections {
+    display: grid;
+    gap: 48px;
+    padding-top: 40px;
+  }
+
+  h2 {
+    margin-bottom: 16px;
+  }
+
+  h2 a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  h2 a:hover {
+    text-decoration: underline;
+  }
+
+  .trust-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+    gap: 20px 36px;
+  }
+
+  .trust-grid p {
+    padding-top: 14px;
+    border-top: 3px solid var(--yolk);
+  }
+
+  .trust-grid strong {
+    display: block;
+  }
+</style>

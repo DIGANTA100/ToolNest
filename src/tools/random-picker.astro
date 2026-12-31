@@ -1,0 +1,99 @@
+<form class="stack" id="random-picker">
+  <fieldset>
+    <legend>What to pick</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="numbers" checked /><span>Numbers</span></label>
+      <label class="choice"><input type="radio" name="mode" value="names" /><span>Names from a list</span></label>
+    </div>
+  </fieldset>
+  <div class="stack" data-panel="numbers">
+    <div class="fields">
+      <div class="field"><label for="rp-low">Smallest</label><input id="rp-low" class="input" type="number" value="1" /></div>
+      <div class="field"><label for="rp-high">Largest</label><input id="rp-high" class="input" type="number" value="100" /></div>
+      <div class="field"><label for="rp-count">How many</label><input id="rp-count" class="input" type="number" inputmode="numeric" min="1" max="1000" value="1" /></div>
+    </div>
+    <label class="check"><input type="checkbox" name="unique" checked /> Every number can come up only once</label>
+  </div>
+  <div class="stack" data-panel="names" hidden>
+    <div class="field">
+      <label for="rp-names">One name on each line</label>
+      <textarea id="rp-names" class="textarea" spellcheck="false"></textarea>
+    </div>
+    <div class="fields">
+      <div class="field"><label for="rp-winners">How many to pick</label><input id="rp-winners" class="input" type="number" inputmode="numeric" min="1" value="1" /></div>
+      <label class="check"><input type="checkbox" name="remove" /> Take picked names off the list</label>
+    </div>
+  </div>
+  <div class="actions"><button type="submit" class="btn btn-primary">Pick</button></div>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="answer" role="status" data-result hidden>
+    <p class="answer-main" data-answer></p>
+    <p class="muted" data-note></p>
+  </div>
+  <div class="actions" data-copy-row hidden><button type="button" class="btn" data-copy="[data-answer]">Copy</button></div>
+</form>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { explain, UserError } from '@/lib/errors';
+  import { plural } from '@/lib/format';
+  import { pickItems, randomNumbers } from '@/lib/utility/pick';
+
+  const form = find<HTMLFormElement>('#random-picker');
+  const names = find<HTMLTextAreaElement>('#rp-names');
+  const result = find('[data-result]', form);
+  const error = find('[data-error]', form);
+  const number = (id: string) => {
+    const { value } = find<HTMLInputElement>(`#rp-${id}`);
+    return value === '' ? NaN : Number(value);
+  };
+  const mode = () => new FormData(form).get('mode');
+
+  function reset() {
+    result.hidden = true;
+    error.hidden = true;
+    find('[data-copy-row]', form).hidden = true;
+  }
+
+  function pick(): { text: string; note: string } {
+    const options = new FormData(form);
+    if (mode() === 'numbers') {
+      const list = randomNumbers(number('low'), number('high'), number('count'), options.has('unique'));
+      return { text: list.join(', '), note: '' };
+    }
+    const list = names.value.split('\n').map((line) => line.trim()).filter(Boolean);
+    const count = number('winners');
+    if (list.length === 0) throw new UserError('Enter at least one name.');
+    if (!Number.isInteger(count) || count < 1) throw new UserError('Enter how many names to pick.');
+    if (count > list.length) throw new UserError(`The list has only ${plural(list.length, 'name')}.`);
+    const places = pickItems(list.map((_, index) => index), count);
+    if (options.has('remove')) names.value = list.filter((_, index) => !places.includes(index)).join('\n');
+    return { text: places.map((place) => list[place]).join('\n'), note: `Picked from ${plural(list.length, 'name')}.` };
+  }
+
+  form.addEventListener('change', () => {
+    for (const panel of form.querySelectorAll<HTMLElement>('[data-panel]')) panel.hidden = panel.dataset.panel !== mode();
+  });
+  for (const input of form.querySelectorAll('input[name="mode"]')) input.addEventListener('change', reset);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    reset();
+    try {
+      const { text, note } = pick();
+      find('[data-answer]', form).textContent = text;
+      find('[data-note]', form).textContent = note;
+      result.hidden = false;
+      find('[data-copy-row]', form).hidden = false;
+    } catch (problem) {
+      error.textContent = explain(problem);
+      error.hidden = false;
+    }
+  });
+  wireCopyButtons(form);
+</script>
+
+<style>
+  [data-answer] {
+    white-space: pre-wrap;
+  }
+</style>

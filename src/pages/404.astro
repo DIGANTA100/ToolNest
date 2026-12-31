@@ -1,0 +1,28 @@
+---
+import Base from '@/layouts/Base.astro';
+import SearchBox from '@/components/SearchBox.astro';
+import ToolGrid from '@/components/ToolGrid.astro';
+import { tools } from '@/data/tools';
+---
+
+<Base title="Page not found" description="This page does not exist." noindex>
+  <div class="wrap page">
+    <h1>We can’t find that page</h1>
+    <p class="muted">The address may be mistyped, or the page may have moved. Search for the tool you wanted:</p>
+    <SearchBox id="missing-search" />
+    <h2>Popular tools</h2>
+    <ToolGrid tools={tools.filter((tool) => tool.popular)} />
+  </div>
+</Base>
+
+<style>
+  .page {
+    display: grid;
+    gap: 16px;
+    padding-top: 48px;
+  }
+
+  h2 {
+    margin-top: 24px;
+  }
+</style>

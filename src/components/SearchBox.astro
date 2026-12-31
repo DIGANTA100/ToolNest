@@ -1,0 +1,155 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  id: string;
+  placeholder?: string;
+  large?: boolean;
+}
+
+const { id, placeholder = 'Search tools', large = false } = Astro.props;
+---
+
+<div class:list={['search', { 'is-large': large }]} data-search>
+  <label class="visually-hidden" for={id}>Search tools</label>
+  <span class="search-icon"><Icon name="Search" size={large ? 24 : 20} /></span>
+  <input {id} type="search" class="input" {placeholder} autocomplete="off" spellcheck="false" enterkeyhint="go" />
+  <ul data-search-results hidden></ul>
+  <p class="visually-hidden" role="status" data-search-status></p>
+</div>
+
+<script>
+  import { tools, toolPath } from '@/data/tools';
+  import { categories } from '@/data/categories';
+  import { searchTools } from '@/lib/search';
+
+  for (const box of document.querySelectorAll<HTMLElement>('[data-search]')) {
+    const input = box.querySelector('input')!;
+    const list = box.querySelector<HTMLUListElement>('[data-search-results]')!;
+    const status = box.querySelector<HTMLElement>('[data-search-status]')!;
+    const links = () => [...list.querySelectorAll('a')];
+
+    const update = () => {
+      const query = input.value.trim();
+      const matches = searchTools(query, tools);
+      list.replaceChildren(
+        ...matches.map((tool) => {
+          const link = document.createElement('a');
+          link.href = toolPath(tool);
+          const name = document.createElement('strong');
+          name.textContent = tool.name;
+          const group = document.createElement('span');
+          group.textContent = categories.find((item) => item.id === tool.category)!.name;
+          link.append(name, group);
+          const item = document.createElement('li');
+          item.append(link);
+          return item;
+        }),
+      );
+      if (query && matches.length === 0) {
+        const item = document.createElement('li');
+        item.className = 'search-none';
+        item.textContent = 'No tool matches that. Try a shorter word, such as "pdf" or "photo".';
+        list.append(item);
+      }
+      list.hidden = !query;
+      status.textContent = query ? `${matches.length} tools found` : '';
+    };
+
+    input.addEventListener('input', update);
+    input.addEventListener('focus', update);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') links()[0]?.click();
+      if (event.key === 'ArrowDown' && links().length > 0) {
+        event.preventDefault();
+        links()[0].focus();
+      }
+    });
+    list.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const all = links();
+      const next = all.indexOf(document.activeElement as HTMLAnchorElement) + step;
+      (next < 0 ? input : all[Math.min(next, all.length - 1)]).focus();
+    });
+    box.addEventListener('focusout', (event) => {
+      if (!box.contains(event.relatedTarget as Node | null)) list.hidden = true;
+    });
+  }
+</script>
+
+<style is:global>
+  .search {
+    position: relative;
+  }
+
+  .search .input {
+    padding-left: 44px;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 13px;
+    top: 23px;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .search.is-large .input {
+    min-height: 62px;
+    padding-left: 56px;
+    border-radius: var(--radius);
+    font-size: 1.2rem;
+  }
+
+  .search.is-large .search-icon {
+    left: 18px;
+    top: 31px;
+  }
+
+  .search ul {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 14px 34px rgb(6 30 34 / 0.18);
+    list-style: none;
+    text-align: left;
+  }
+
+  .search li a {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .search li a:hover,
+  .search li a:focus-visible {
+    background: var(--accent-soft);
+  }
+
+  .search li strong {
+    font-weight: 600;
+  }
+
+  .search li span {
+    color: var(--muted);
+  }
+
+  .search-none {
+    padding: 11px 12px;
+    color: var(--muted);
+  }
+</style>

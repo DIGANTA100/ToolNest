@@ -1,0 +1,14 @@
+---
+import * as icons from '@lucide/astro/icons';
+
+interface Props {
+  name: string;
+  size?: number;
+}
+
+const { name, size = 20 } = Astro.props;
+const Glyph = (icons as Record<string, any>)[name];
+if (!Glyph) throw new Error(`Unknown icon: ${name}`);
+---
+
+<Glyph size={size} stroke-width={1.9} aria-hidden="true" focusable="false" />

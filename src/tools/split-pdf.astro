@@ -1,0 +1,66 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="split-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Split PDF">
+  <fieldset>
+    <legend>How to split</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="ranges" checked /><span>Pick pages<small>One file for each range</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="every" /><span>Every few pages<small>Equal parts</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="single" /><span>Single pages<small>One file for each page</small></span></label>
+    </div>
+  </fieldset>
+  <div class="stack" data-mode="ranges">
+    <div class="field">
+      <label for="sp-ranges">Pages</label>
+      <input id="sp-ranges" name="ranges" class="input" placeholder="1-3, 5, 8-" autocomplete="off" aria-describedby="sp-ranges-help" />
+      <p class="field-help" id="sp-ranges-help">Put a comma between ranges. “8-” means page 8 to the end.</p>
+    </div>
+    <label class="check"><input type="checkbox" name="together" /> Put all the picked pages in one file</label>
+  </div>
+  <div class="field" data-mode="every" hidden>
+    <label for="sp-size">Pages in each file</label>
+    <input id="sp-size" name="size" class="input" type="number" inputmode="numeric" min="1" value="2" />
+  </div>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { inspectPdf, pageCountOf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { find } from '@/client/dom';
+  import { baseName, plural } from '@/lib/format';
+  import { chunkPages, describePages, parseRanges } from '@/lib/pdf/ranges';
+
+  const { form } = createFileTool(find('#split-pdf'), {
+    accept: ['pdf'],
+    zipName: 'split-pdf.zip',
+    inspect: inspectPdf,
+    async run({ items: [item], options, signal, progress }) {
+      const total = pageCountOf(item);
+      const mode = options.get('mode');
+      let groups: number[][];
+      if (mode === 'every') groups = chunkPages(total, Number(options.get('size')));
+      else if (mode === 'single') groups = chunkPages(total, 1);
+      else {
+        groups = parseRanges(String(options.get('ranges')), total);
+        if (options.has('together')) groups = [groups.flat()];
+      }
+      const bytes = await readBytes(item.file);
+      const outputs = await pdfJob<Uint8Array[]>('split', { bytes, groups }, { signal, progress, transfer: [bytes] });
+      return {
+        title: outputs.length > 1 ? `Your PDF is now ${outputs.length} files` : 'Your pages are ready',
+        files: outputs.map((output, index) => ({
+          name: `${baseName(item.file.name)}-${groups[index].length === 1 ? 'page' : 'pages'}-${describePages(groups[index])}.pdf`,
+          blob: pdfBlob(output),
+          note: plural(groups[index].length, 'page'),
+        })),
+      };
+    },
+  });
+
+  form.addEventListener('change', () => {
+    const mode = String(new FormData(form).get('mode'));
+    for (const part of form.querySelectorAll<HTMLElement>('[data-mode]')) part.hidden = part.dataset.mode !== mode;
+  });
+</script>

@@ -1,0 +1,98 @@
+<form class="stack" id="time-zone-converter">
+  <div class="fields">
+    <div class="field">
+      <label for="tz-time">Date and time</label>
+      <input id="tz-time" class="input" type="datetime-local" />
+    </div>
+    <div class="field">
+      <label for="tz-from">In this time zone</label>
+      <select id="tz-from" class="select"></select>
+    </div>
+  </div>
+  <div class="actions"><button type="button" class="btn btn-small" data-now>Use the time now</button></div>
+  <p class="message message-error" role="alert" data-error hidden>Choose a full date and time.</p>
+  <div class="value-list" data-list></div>
+  <div class="field">
+    <label for="tz-add">Add another place</label>
+    <select id="tz-add" class="select"></select>
+  </div>
+  <div class="actions"><button type="button" class="btn" data-copy-all>Copy the list</button></div>
+</form>
+
+<script>
+  import { copyText, el, find, iconButton } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { allZones, momentIn, offsetAt, offsetLabel, wallTime, zoneLabel } from '@/lib/utility/zones';
+
+  const form = find<HTMLFormElement>('#time-zone-converter');
+  const time = find<HTMLInputElement>('#tz-time');
+  const from = find<HTMLSelectElement>('#tz-from');
+  const add = find<HTMLSelectElement>('#tz-add');
+  const list = find('[data-list]', form);
+
+  const zones = allZones();
+  const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!zones.includes(own)) zones.unshift(own);
+  from.append(...zones.map((zone) => el('option', { value: zone }, zone === own ? `${zoneLabel(zone)}, your time` : zoneLabel(zone))));
+  add.append(el('option', { value: '' }, 'Choose a place'), ...zones.map((zone) => el('option', { value: zone }, zoneLabel(zone))));
+  from.value = own;
+  time.value = wallTime(own, Date.now());
+  let places = [own, 'Asia/Dhaka', 'Asia/Dubai', 'Europe/London', 'America/New_York', 'Asia/Tokyo'].filter(
+    (zone, index, all) => all.indexOf(zone) === index,
+  );
+  let summary = '';
+
+  function update() {
+    const moment = time.value ? momentIn(from.value, time.value) : null;
+    find('[data-error]', form).hidden = moment !== null;
+    list.hidden = moment === null || places.length === 0;
+    if (moment === null) return;
+    const startDay = time.value.slice(0, 10);
+    const lines: string[] = [];
+    list.replaceChildren(
+      ...places.map((zone) => {
+        const day = wallTime(zone, moment).slice(0, 10);
+        const note = day === startDay ? '' : day > startDay ? ', next day' : ', day before';
+        const text = new Date(moment).toLocaleString('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+        lines.push(`${zoneLabel(zone)}: ${text}`);
+        return el(
+          'div',
+          {},
+          el('span', { class: 'value-name' }, zoneLabel(zone)),
+          el('span', {}, el('strong', {}, text), el('span', { class: 'field-help' }, ` ${offsetLabel(offsetAt(zone, moment))}${note}`)),
+          iconButton('close', `Remove ${zoneLabel(zone)}`, () => {
+            places = places.filter((place) => place !== zone);
+            update();
+            add.focus();
+          }),
+        );
+      }),
+    );
+    summary = lines.join('\n');
+  }
+
+  add.addEventListener('input', (event) => {
+    event.stopPropagation();
+    if (add.value && !places.includes(add.value)) places.push(add.value);
+    add.value = '';
+    update();
+  });
+  find('[data-now]', form).addEventListener('click', () => {
+    time.value = wallTime(from.value, Date.now());
+    update();
+  });
+  find('[data-copy-all]', form).addEventListener('click', () => void copyText(summary));
+  live(form, update);
+</script>
+
+<style>
+  @media (min-width: 561px) {
+    .value-list {
+      --name: 13em;
+    }
+
+    .value-list :global(> div) {
+      grid-template-columns: var(--name) minmax(0, 1fr) auto;
+    }
+  }
+</style>

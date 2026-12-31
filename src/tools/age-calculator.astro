@@ -1,0 +1,66 @@
+<form class="stack" id="age-calculator" novalidate>
+  <div class="fields">
+    <div class="field">
+      <label for="ag-birth">Date of birth</label>
+      <input id="ag-birth" type="date" class="input" min="1850-01-01" max="2199-12-31" />
+    </div>
+    <div class="field">
+      <label for="ag-on">Age on this date</label>
+      <input id="ag-on" type="date" class="input" min="1850-01-01" max="2199-12-31" />
+    </div>
+  </div>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="stack" data-output hidden>
+    <div class="answer" role="status">
+      <p class="answer-main" data-age></p>
+      <p data-birthday></p>
+    </div>
+    <dl class="stats">
+      <div><dt>In months</dt><dd data-months></dd></div>
+      <div><dt>In weeks</dt><dd data-weeks></dd></div>
+      <div><dt>In days</dt><dd data-days></dd></div>
+      <div><dt>Born on a</dt><dd data-weekday></dd></div>
+    </dl>
+  </div>
+</form>
+
+<script>
+  import { find } from '@/client/dom';
+  import { between, dayNumber, nextBirthday, parseDay, today, toText, weekdayName } from '@/lib/calc/dates';
+  import { plural } from '@/lib/format';
+
+  const form = find<HTMLFormElement>('#age-calculator');
+  const birthInput = find<HTMLInputElement>('#ag-birth');
+  const onInput = find<HTMLInputElement>('#ag-on');
+  const error = find('[data-error]', form);
+  const output = find('[data-output]', form);
+  onInput.value = toText(today());
+
+  function update() {
+    const birth = parseDay(birthInput.value);
+    const on = parseDay(onInput.value);
+    const early = birth && on && dayNumber(birth) > dayNumber(on);
+    error.hidden = !early;
+    error.textContent = early ? 'The date of birth is after the second date. Check the two dates.' : '';
+    output.hidden = !birth || !on || Boolean(early);
+    if (!birth || !on || early) return;
+
+    const age = between(birth, on);
+    const days = dayNumber(on) - dayNumber(birth);
+    find('[data-age]', form).textContent =
+      `${plural(age.years, 'year')}, ${plural(age.months, 'month')} and ${plural(age.days, 'day')}`;
+    const next = nextBirthday(birth, on);
+    find('[data-birthday]', form).textContent =
+      next.inDays === 0
+        ? `Happy birthday! Turning ${next.turns} on this date.`
+        : `Turns ${next.turns} on ${weekdayName(next.date)}, in ${plural(next.inDays, 'day')}.`;
+    find('[data-months]', form).textContent = (age.years * 12 + age.months).toLocaleString('en');
+    find('[data-weeks]', form).textContent = Math.floor(days / 7).toLocaleString('en');
+    find('[data-days]', form).textContent = days.toLocaleString('en');
+    find('[data-weekday]', form).textContent = weekdayName(birth);
+  }
+
+  form.addEventListener('input', update);
+  form.addEventListener('submit', (event) => event.preventDefault());
+  update();
+</script>

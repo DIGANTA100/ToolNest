@@ -1,0 +1,65 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool
+  id="convert-image"
+  accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
+  subject="pictures"
+  action="Convert"
+  multiple
+>
+  <fieldset>
+    <legend>Convert to</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="type" value="image/jpeg" checked /><span>JPG<small>Photos, opens everywhere</small></span></label>
+      <label class="choice"><input type="radio" name="type" value="image/png" /><span>PNG<small>Logos, screenshots</small></span></label>
+      <label class="choice"><input type="radio" name="type" value="image/webp" /><span>WebP<small>Small files for websites</small></span></label>
+    </div>
+  </fieldset>
+  <div class="fields">
+    <div class="field" data-quality>
+      <label for="cv-quality">Quality: <output data-quality-value>90</output>%</label>
+      <input id="cv-quality" name="quality" type="range" min="40" max="100" step="5" value="90" />
+    </div>
+    <div class="field" data-background>
+      <label for="cv-background">Colour behind transparent areas</label>
+      <input id="cv-background" name="background" type="color" value="#ffffff" />
+      <p class="field-help">JPG can’t be transparent, so see-through areas get this colour.</p>
+    </div>
+  </div>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { forEachImage, imageJob, limitFormats } from '@/client/image-job';
+  import { find } from '@/client/dom';
+  import { baseName } from '@/lib/format';
+  import { extensions, type OutputType } from '@/lib/image/canvas';
+
+  const root = find('#convert-image');
+  limitFormats(root);
+  const { form } = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif'],
+    thumbnails: true,
+    zipName: 'converted-images.zip',
+    async run({ items, options, signal, progress }) {
+      const type = String(options.get('type')) as OutputType;
+      const quality = Number(options.get('quality')) / 100;
+      const background = type === 'image/jpeg' ? String(options.get('background')) : undefined;
+      const files = await forEachImage(items, { signal, progress }, async ({ file }) => ({
+        name: `${baseName(file.name)}.${extensions[type]}`,
+        blob: await imageJob('convert', { file, options: { type, quality, background } }, signal),
+        before: file.size,
+      }));
+      return { files, title: files.length > 1 ? 'Your pictures are converted' : 'Your picture is converted' };
+    },
+  });
+
+  form.addEventListener('input', () => {
+    const type = new FormData(form).get('type');
+    find('[data-quality]', form).hidden = type === 'image/png';
+    find('[data-background]', form).hidden = type !== 'image/jpeg';
+    find('[data-quality-value]', form).textContent = find<HTMLInputElement>('#cv-quality', form).value;
+  });
+</script>

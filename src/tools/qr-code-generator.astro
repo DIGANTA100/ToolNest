@@ -1,0 +1,221 @@
+<form class="qr" id="qr-code-generator" novalidate>
+  <div class="stack">
+    <fieldset>
+      <legend>What should the code hold?</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="kind" value="link" checked /><span>Link</span></label>
+        <label class="choice"><input type="radio" name="kind" value="text" /><span>Text</span></label>
+        <label class="choice"><input type="radio" name="kind" value="wifi" /><span>Wi-Fi</span></label>
+        <label class="choice"><input type="radio" name="kind" value="contact" /><span>Contact</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field" data-kind="link">
+      <label for="qr-link">Web address</label>
+      <input id="qr-link" name="link" class="input" type="url" inputmode="url" placeholder="example.com/menu" autocomplete="off" />
+    </div>
+    <div class="field" data-kind="text" hidden>
+      <label for="qr-text">Text</label>
+      <textarea id="qr-text" name="text" class="textarea qr-text"></textarea>
+    </div>
+    <div class="fields" data-kind="wifi" hidden>
+      <div class="field"><label for="qr-ssid">Network name</label><input id="qr-ssid" name="ssid" class="input" autocomplete="off" /></div>
+      <div class="field"><label for="qr-pass">Password</label><input id="qr-pass" name="pass" class="input" autocomplete="off" spellcheck="false" /></div>
+      <div class="field">
+        <label for="qr-security">Security</label>
+        <select id="qr-security" name="security" class="select">
+          <option value="WPA">WPA, WPA2 or WPA3 (most common)</option>
+          <option value="WEP">WEP (old)</option>
+          <option value="nopass">No password</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" name="hiddenNetwork" /> This network is hidden</label>
+    </div>
+    <div class="fields" data-kind="contact" hidden>
+      <div class="field"><label for="qr-first">First name</label><input id="qr-first" name="first" class="input" autocomplete="off" /></div>
+      <div class="field"><label for="qr-last">Last name</label><input id="qr-last" name="last" class="input" autocomplete="off" /></div>
+      <div class="field"><label for="qr-phone">Phone</label><input id="qr-phone" name="phone" class="input" type="tel" autocomplete="off" /></div>
+      <div class="field"><label for="qr-email">Email</label><input id="qr-email" name="email" class="input" type="email" autocomplete="off" /></div>
+      <div class="field"><label for="qr-company">Company</label><input id="qr-company" name="company" class="input" autocomplete="off" /></div>
+      <div class="field"><label for="qr-website">Website</label><input id="qr-website" name="website" class="input" inputmode="url" autocomplete="off" /></div>
+    </div>
+
+    <details>
+      <summary>Colours and strength</summary>
+      <div class="fields">
+        <div class="field"><label for="qr-dark">Squares</label><input id="qr-dark" name="dark" type="color" value="#000000" /></div>
+        <div class="field"><label for="qr-light">Background</label><input id="qr-light" name="light" type="color" value="#ffffff" /></div>
+        <div class="field span-all">
+          <label for="qr-correction">Damage protection</label>
+          <select id="qr-correction" name="correction" class="select">
+            <option value="L">Low, simplest code</option>
+            <option value="M" selected>Medium, good for most uses</option>
+            <option value="Q">High, for stickers and outdoor signs</option>
+            <option value="H">Highest, still scans with about 30% covered</option>
+          </select>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="qr-side">
+    <div class="qr-preview" role="img" aria-label="Preview of the QR code" data-preview></div>
+    <p class="field-help" role="status" data-status></p>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-save="png" disabled>Download PNG</button>
+      <button type="button" class="btn" data-save="svg" disabled>Download SVG</button>
+    </div>
+  </div>
+</form>
+
+<script>
+  import { downloadBlob, find, toast } from '@/client/dom';
+  import { explain } from '@/lib/errors';
+  import { contactText, linkText, makeQr, qrSvg, scanWarning, wifiText, type Correction, type QrGrid, type WifiDetails } from '@/lib/utility/qr';
+
+  const MARGIN = 4;
+  const form = find<HTMLFormElement>('#qr-code-generator');
+  const preview = find('[data-preview]', form);
+  const status = find('[data-status]', form);
+  const buttons = [...form.querySelectorAll<HTMLButtonElement>('[data-save]')];
+  let grid: QrGrid | null = null;
+
+  const get = (name: string) => String(new FormData(form).get(name) ?? '');
+  const style = () => ({ dark: get('dark'), light: get('light'), margin: MARGIN });
+
+  function content(): string {
+    switch (get('kind')) {
+      case 'wifi':
+        return wifiText({
+          name: get('ssid'),
+          password: get('pass'),
+          security: get('security') as WifiDetails['security'],
+          hidden: new FormData(form).has('hiddenNetwork'),
+        });
+      case 'contact':
+        return contactText({
+          first: get('first'),
+          last: get('last'),
+          phone: get('phone'),
+          email: get('email'),
+          company: get('company'),
+          website: get('website'),
+        });
+      case 'text':
+        return get('text');
+      default:
+        return linkText(get('link'));
+    }
+  }
+
+  function update() {
+    const kind = get('kind');
+    for (const part of form.querySelectorAll<HTMLElement>('[data-kind]')) part.hidden = part.dataset.kind !== kind;
+    try {
+      grid = makeQr(content(), get('correction') as Correction);
+      // The SVG is built from squares and two checked colours, never from the text.
+      preview.innerHTML = qrSvg(grid, style());
+      status.textContent = scanWarning(get('dark'), get('light')) ?? 'Scan it with your phone before you print it.';
+    } catch (error) {
+      grid = null;
+      preview.replaceChildren();
+      status.textContent = explain(error);
+    }
+    for (const button of buttons) button.disabled = !grid;
+  }
+
+  async function save(type: 'png' | 'svg') {
+    if (!grid) return;
+    if (type === 'svg') {
+      downloadBlob(new Blob([qrSvg(grid, style())], { type: 'image/svg+xml' }), 'qr-code.svg');
+      return;
+    }
+    const size = grid.length + MARGIN * 2;
+    // Whole pixels for each square keep the edges sharp. About 1,200 px in total.
+    const scale = Math.max(4, Math.round(1200 / size));
+    const canvas = document.createElement('canvas');
+    canvas.width = size * scale;
+    canvas.height = size * scale;
+    const context = canvas.getContext('2d')!;
+    const { dark, light } = style();
+    context.fillStyle = light;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = dark;
+    grid.forEach((row, y) =>
+      row.forEach((on, x) => {
+        if (on) context.fillRect((x + MARGIN) * scale, (y + MARGIN) * scale, scale, scale);
+      }),
+    );
+    canvas.toBlob((blob) => (blob ? downloadBlob(blob, 'qr-code.png') : toast('The picture could not be saved. Try SVG.')), 'image/png');
+  }
+
+  form.addEventListener('input', update);
+  form.addEventListener('submit', (event) => event.preventDefault());
+  for (const button of buttons) button.addEventListener('click', () => void save(button.dataset.save as 'png' | 'svg'));
+  update();
+</script>
+
+<style>
+  .qr {
+    display: grid;
+    gap: 28px;
+  }
+
+  @media (min-width: 780px) {
+    .qr {
+      grid-template-columns: minmax(0, 1fr) 280px;
+    }
+  }
+
+  .qr > .stack {
+    align-content: start;
+  }
+
+  .qr-text {
+    min-height: 140px;
+  }
+
+  .qr-side {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .qr-preview {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    max-width: 280px;
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .qr-preview :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+
+  .qr-side .actions {
+    width: 100%;
+  }
+
+  .qr-side .btn {
+    flex: 1;
+  }
+
+  summary {
+    padding-block: 8px;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  details .fields {
+    margin-top: 10px;
+  }
+</style>

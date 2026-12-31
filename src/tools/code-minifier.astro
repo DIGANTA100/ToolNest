@@ -1,0 +1,93 @@
+<form class="stack" id="code-minifier">
+  <fieldset>
+    <legend>Language</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="kind" value="js" checked /><span>JavaScript</span></label>
+      <label class="choice"><input type="radio" name="kind" value="css" /><span>CSS</span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="cm-input">Your code</label>
+    <textarea id="cm-input" class="textarea textarea-code" spellcheck="false" autocapitalize="off"></textarea>
+  </div>
+  <label class="check" data-js-only><input type="checkbox" name="mangle" checked /> Shorten the names of local variables</label>
+  <div class="actions">
+    <button type="submit" class="btn btn-primary">Minify</button>
+    <button type="button" class="btn" data-open>Open a file</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+  <input type="file" accept=".js,.mjs,.css,text/javascript,text/css" hidden data-file />
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-result hidden>
+    <div class="field">
+      <label for="cm-output">Result</label>
+      <textarea id="cm-output" class="textarea textarea-code" readonly spellcheck="false"></textarea>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-copy="#cm-output">Copy</button>
+      <button type="button" class="btn" data-save>Download</button>
+    </div>
+  </div>
+</form>
+
+<script>
+  import { downloadBlob, find, wireCopyButtons } from '@/client/dom';
+  import { statusBox, wireFileButton } from '@/client/status';
+  import { baseName, sizeChange } from '@/lib/format';
+  import { runInWorker } from '@/workers/protocol';
+
+  const form = find<HTMLFormElement>('#code-minifier');
+  const input = find<HTMLTextAreaElement>('#cm-input');
+  const output = find<HTMLTextAreaElement>('#cm-output');
+  const result = find('[data-result]', form);
+  const button = find<HTMLButtonElement>('button[type="submit"]', form);
+  const status = statusBox(find('[data-status]', form));
+  let name = 'code';
+
+  const kind = () => (new FormData(form).get('kind') === 'css' ? 'css' : 'js');
+  form.addEventListener('change', () => (find('[data-js-only]', form).hidden = kind() === 'css'));
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    result.hidden = true;
+    if (!input.value.trim()) {
+      status.say('error', 'Paste some code first.');
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    status.say('info', 'Working…');
+    try {
+      const create = () => new Worker(new URL('../workers/minify.worker.ts', import.meta.url), { type: 'module' });
+      const options = { kind: kind(), mangle: new FormData(form).has('mangle') };
+      output.value = await runInWorker<string>(create, 'minify', { code: input.value, options }, { signal: new AbortController().signal, progress: () => {} });
+      const size = (text: string) => new Blob([text]).size;
+      status.say('good', `${sizeChange(size(input.value), size(output.value))}.`);
+      result.hidden = false;
+    } catch (error) {
+      status.fail(error);
+    }
+    button.disabled = false;
+  });
+
+  wireFileButton(
+    find('[data-open]', form),
+    find<HTMLInputElement>('[data-file]', form),
+    async (file) => {
+      input.value = await file.text();
+      name = baseName(file.name);
+      find<HTMLInputElement>(`input[value="${/\.css$/i.test(file.name) ? 'css' : 'js'}"]`, form).checked = true;
+      form.dispatchEvent(new Event('change'));
+      form.requestSubmit();
+    },
+    { maxBytes: 10 * 1024 * 1024, onTooLarge: (message) => status.say('error', message), target: form },
+  );
+  find('[data-save]', form).addEventListener('click', () => downloadBlob(new Blob([output.value], { type: 'text/plain' }), `${name}.min.${kind()}`));
+  find('[data-clear]', form).addEventListener('click', () => {
+    input.value = '';
+    result.hidden = true;
+    status.clear();
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>

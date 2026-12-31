@@ -1,0 +1,147 @@
+---
+import { unitGroups } from '@/lib/calc/units';
+---
+
+<form class="stack" id="unit-converter" novalidate>
+  <fieldset>
+    <legend>What to convert</legend>
+    <div class="choices">
+      {
+        unitGroups.map((group, index) => (
+          <label class="choice">
+            <input type="radio" name="group" value={group.id} checked={index === 0} />
+            <span>{group.name}</span>
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+  <div class="pair">
+    <div class="field">
+      <label for="uc-value">From</label>
+      <input id="uc-value" class="input" type="text" inputmode="text" autocomplete="off" value="1" />
+      <select class="select" aria-label="Unit to convert from" data-from></select>
+    </div>
+    <button type="button" class="btn" data-swap>Swap</button>
+    <div class="field">
+      <span class="label">To</span>
+      <output class="pair-result" for="uc-value" data-result-value></output>
+      <select class="select" aria-label="Unit to convert to" data-to></select>
+    </div>
+  </div>
+  <p class="answer" role="status" data-sentence></p>
+  <details>
+    <summary>Show it in every unit</summary>
+    <dl class="stats" data-all></dl>
+  </details>
+</form>
+
+<script>
+  import { el, find } from '@/client/dom';
+  import { formatNumber, readNumber } from '@/lib/calc/numbers';
+  import { convertUnit, unitGroups } from '@/lib/calc/units';
+
+  const form = find<HTMLFormElement>('#unit-converter');
+  const value = find<HTMLInputElement>('#uc-value');
+  const from = find<HTMLSelectElement>('[data-from]', form);
+  const to = find<HTMLSelectElement>('[data-to]', form);
+
+  const group = () => unitGroups.find((item) => item.id === new FormData(form).get('group'))!;
+
+  function fillUnits() {
+    const { units, start } = group();
+    const options = () => units.map((unit) => el('option', { value: unit.id }, `${unit.name} (${unit.symbol})`));
+    from.replaceChildren(...options());
+    to.replaceChildren(...options());
+    [from.value, to.value] = start;
+  }
+
+  function update() {
+    const { units } = group();
+    const amount = readNumber(value.value);
+    const [source, target] = [from.value, to.value].map((id) => units.find((unit) => unit.id === id)!);
+    value.setAttribute('aria-invalid', String(value.value.trim() !== '' && amount === null));
+    const show = (unit: typeof source) => (amount === null ? '–' : formatNumber(convertUnit(amount, source, unit), 8));
+    find('[data-result-value]', form).textContent = show(target);
+    find('[data-sentence]', form).textContent =
+      amount === null
+        ? 'Enter a number to convert.'
+        : `${formatNumber(amount)} ${source.symbol} = ${show(target)} ${target.symbol}`;
+    find('[data-all]', form).replaceChildren(
+      ...units.map((unit) => el('div', {}, el('dt', {}, unit.name), el('dd', {}, show(unit)))),
+    );
+  }
+
+  form.addEventListener('input', (event) => {
+    if ((event.target as HTMLInputElement).name === 'group') fillUnits();
+    update();
+  });
+  find('[data-swap]', form).addEventListener('click', () => {
+    [from.value, to.value] = [to.value, from.value];
+    update();
+  });
+  form.addEventListener('submit', (event) => event.preventDefault());
+  fillUnits();
+  update();
+</script>
+
+<style>
+  .pair {
+    display: grid;
+    gap: 14px;
+    align-items: center;
+  }
+
+  @media (min-width: 680px) {
+    .pair {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+  }
+
+  .pair .btn {
+    justify-self: center;
+  }
+
+  .pair .input,
+  .pair-result {
+    font-size: 1.3rem;
+    font-weight: 600;
+  }
+
+  .pair-result {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    overflow-wrap: anywhere;
+  }
+
+  .pair .input {
+    min-height: 52px;
+  }
+
+  .answer {
+    font-size: 1.2rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  summary {
+    padding-block: 8px;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    margin-top: 10px;
+  }
+
+  .stats :global(dd) {
+    font-size: 1.12rem;
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -1,0 +1,150 @@
+---
+const flags = [
+  ['g', 'Find all'],
+  ['i', 'Ignore capitals'],
+  ['m', '^ and $ match every line'],
+  ['s', 'Dot matches line breaks'],
+  ['u', 'Unicode'],
+];
+---
+
+<form class="stack" id="regex-tester">
+  <div class="field">
+    <label for="rx-pattern">Pattern</label>
+    <input id="rx-pattern" class="input input-code" type="text" value={'\\b(\\d{2})-(\\d{2})\\b'} autocomplete="off" autocapitalize="off" spellcheck="false" />
+  </div>
+  <fieldset>
+    <legend>Flags</legend>
+    <div class="flags">
+      {flags.map(([flag, label]) => <label class="check"><input type="checkbox" name="flag" value={flag} checked={flag === 'g'} /> <span><code>{flag}</code> {label}</span></label>)}
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="rx-text">Text to search</label>
+    <textarea id="rx-text" class="textarea textarea-code" spellcheck="false">Call between 09-17 or 10-14.</textarea>
+  </div>
+  <div class="field">
+    <label for="rx-replace">Replace with (optional)</label>
+    <input id="rx-replace" class="input input-code" type="text" placeholder="$2-$1" autocomplete="off" autocapitalize="off" spellcheck="false" />
+  </div>
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-result hidden>
+    <div class="code-output marked" tabindex="0" role="group" aria-label="Text with matches marked" data-marked></div>
+    <div class="field" data-replaced hidden>
+      <label for="rx-output">After replacing</label>
+      <textarea id="rx-output" class="textarea textarea-code" readonly></textarea>
+      <div class="actions"><button type="button" class="btn btn-small" data-copy="#rx-output">Copy</button></div>
+    </div>
+    <div class="table-wrap" data-table>
+      <table><thead><tr><th>Position</th><th>Match</th><th>Groups</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</form>
+
+<script>
+  import { el, find, wireCopyButtons } from '@/client/dom';
+  import { live, statusBox } from '@/client/status';
+  import { plural } from '@/lib/format';
+  import { MAX_MATCHES, type RegexResult } from '@/lib/dev/regex';
+
+  const TIME_LIMIT = 2000;
+  const form = find<HTMLFormElement>('#regex-tester');
+  const pattern = find<HTMLInputElement>('#rx-pattern');
+  const text = find<HTMLTextAreaElement>('#rx-text');
+  const replacement = find<HTMLInputElement>('#rx-replace');
+  const result = find('[data-result]', form);
+  const status = statusBox(find('[data-status]', form));
+  let worker: Worker | null = null;
+  let timer = 0;
+
+  /** Some patterns take practically forever. A worker can be stopped, the page can't. */
+  function stop() {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+  }
+
+  function show({ matches, cut, replaced }: RegexResult) {
+    const count = cut ? `More than ${MAX_MATCHES} matches. The first ${MAX_MATCHES} are shown.` : `${plural(matches.length, 'match', 'matches')}.`;
+    status.say(matches.length > 0 ? 'good' : 'info', matches.length > 0 ? count : 'No matches.');
+    const marked: (Node | string)[] = [];
+    let at = 0;
+    for (const match of matches) {
+      marked.push(text.value.slice(at, match.index), el('mark', {}, match.text));
+      at = match.index + match.text.length;
+    }
+    marked.push(text.value.slice(at));
+    find('[data-marked]', form).replaceChildren(...marked);
+    find('[data-table]', form).hidden = matches.length === 0;
+    find('tbody', form).replaceChildren(
+      ...matches.map((match) =>
+        el(
+          'tr',
+          {},
+          el('td', {}, String(match.index)),
+          el('td', {}, match.text || '(empty)'),
+          el('td', {}, match.groups.map(({ name, value }) => `${name}: ${value ?? '(none)'}`).join(', ')),
+        ),
+      ),
+    );
+    find('[data-replaced]', form).hidden = replaced === null;
+    find<HTMLTextAreaElement>('#rx-output').value = replaced ?? '';
+    result.hidden = false;
+  }
+
+  function run() {
+    stop();
+    if (!pattern.value) {
+      status.clear();
+      result.hidden = true;
+      return;
+    }
+    worker = new Worker(new URL('../workers/regex.worker.ts', import.meta.url), { type: 'module' });
+    const current = worker;
+    const request = {
+      pattern: pattern.value,
+      flags: new FormData(form).getAll('flag').join(''),
+      text: text.value,
+      replacement: replacement.value === '' ? null : replacement.value,
+    };
+    current.onmessage = ({ data }) => {
+      if (data.ready) {
+        current.postMessage(request);
+        timer = window.setTimeout(() => {
+          stop();
+          result.hidden = true;
+          status.say('error', 'The search was stopped after 2 seconds. The pattern probably repeats a part that already repeats, such as (a+)+, which can take practically forever.');
+        }, TIME_LIMIT);
+        return;
+      }
+      stop();
+      if (data.result) return show(data.result);
+      result.hidden = true;
+      status.say('error', data.error);
+    };
+  }
+
+  let wait = 0;
+  live(form, () => {
+    clearTimeout(wait);
+    wait = window.setTimeout(run, 150);
+  });
+  wireCopyButtons(form);
+</script>
+
+<style>
+  .flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 22px;
+  }
+
+  .textarea {
+    min-height: 130px;
+  }
+
+  .marked {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

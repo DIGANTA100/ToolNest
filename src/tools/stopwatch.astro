@@ -1,0 +1,109 @@
+<div class="stack" id="stopwatch">
+  <p class="big-time" role="timer" aria-live="off" data-time>00:00.00</p>
+  <div class="actions centred">
+    <button type="button" class="btn btn-primary" data-toggle>Start</button>
+    <button type="button" class="btn" data-lap disabled>Lap</button>
+    <button type="button" class="btn btn-quiet" data-reset disabled>Reset</button>
+  </div>
+  <p class="field-help centre">Space starts and stops. L takes a lap time.</p>
+  <div class="stack" data-laps hidden>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Lap</th><th class="number">Lap time</th><th class="number">Total</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="actions"><button type="button" class="btn" data-copy-laps>Copy laps</button></div>
+  </div>
+</div>
+
+<script>
+  import { copyText, el, find } from '@/client/dom';
+  import { keepAwake } from '@/client/wake';
+  import { clock } from '@/lib/utility/duration';
+
+  const root = find('#stopwatch');
+  const display = find('[data-time]', root);
+  const toggle = find<HTMLButtonElement>('[data-toggle]', root);
+  const lapButton = find<HTMLButtonElement>('[data-lap]', root);
+  const resetButton = find<HTMLButtonElement>('[data-reset]', root);
+  const body = find('tbody', root);
+  const awake = keepAwake();
+  let startedAt: number | null = null;
+  let saved = 0;
+  let laps: number[] = [];
+
+  // The time comes from the clock, so it stays right while the tab is in the background.
+  const elapsed = () => saved + (startedAt === null ? 0 : Date.now() - startedAt);
+
+  function draw() {
+    display.textContent = clock(elapsed(), true);
+    if (startedAt !== null) requestAnimationFrame(draw);
+  }
+
+  function flip() {
+    if (startedAt === null) {
+      startedAt = Date.now();
+      awake.on();
+    } else {
+      saved = elapsed();
+      startedAt = null;
+      awake.off();
+    }
+    toggle.textContent = startedAt === null ? 'Go on' : 'Stop';
+    lapButton.disabled = startedAt === null;
+    resetButton.disabled = false;
+    draw();
+  }
+
+  function lap() {
+    if (startedAt === null) return;
+    const total = elapsed();
+    const time = total - (laps.at(-1) ?? 0);
+    laps.push(total);
+    body.prepend(
+      el('tr', {}, el('td', {}, String(laps.length)), el('td', { class: 'number' }, clock(time, true)), el('td', { class: 'number' }, clock(total, true))),
+    );
+    find('[data-laps]', root).hidden = false;
+  }
+
+  toggle.addEventListener('click', flip);
+  lapButton.addEventListener('click', lap);
+  resetButton.addEventListener('click', () => {
+    startedAt = null;
+    saved = 0;
+    laps = [];
+    awake.off();
+    body.replaceChildren();
+    find('[data-laps]', root).hidden = true;
+    toggle.textContent = 'Start';
+    lapButton.disabled = true;
+    resetButton.disabled = true;
+    draw();
+    toggle.focus();
+  });
+  find('[data-copy-laps]', root).addEventListener('click', () => {
+    const lines = laps.map((total, index) => `${index + 1}\t${clock(total - (laps[index - 1] ?? 0), true)}\t${clock(total, true)}`);
+    void copyText(['Lap\tLap time\tTotal', ...lines].join('\n'));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Space already presses a button or opens a question that has the focus.
+    if ((event.target as HTMLElement).closest('button, a, input, summary, select, textarea, dialog')) return;
+    if (event.key === ' ') {
+      event.preventDefault();
+      flip();
+    }
+    if (event.key.toLowerCase() === 'l') lap();
+  });
+</script>
+
+<style>
+  .centred {
+    justify-content: center;
+  }
+
+  .centre {
+    text-align: center;
+  }
+</style>

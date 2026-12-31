@@ -1,0 +1,108 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool
+  id="images-to-pdf"
+  accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
+  subject="pictures"
+  action="Make PDF"
+  multiple
+  sortable
+>
+  <p class="field-help">Each picture becomes one page, from top to bottom. Drag a row or use its arrows to change the order.</p>
+  <div class="fields">
+    <div class="field">
+      <label for="ip-size">Page size</label>
+      <select id="ip-size" name="size" class="select">
+        <option value="a4">A4</option>
+        <option value="letter">Letter</option>
+        <option value="fit">Same as the picture</option>
+      </select>
+    </div>
+    <div class="field" data-paper>
+      <label for="ip-orientation">Direction</label>
+      <select id="ip-orientation" name="orientation" class="select">
+        <option value="auto">Match each picture</option>
+        <option value="portrait">Portrait</option>
+        <option value="landscape">Landscape</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ip-margin">Margin</label>
+      <select id="ip-margin" name="margin" class="select">
+        <option value="0">None</option>
+        <option value="10" selected>Small, 10 mm</option>
+        <option value="20">Large, 20 mm</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ip-name">Name of the PDF</label>
+      <input id="ip-name" name="name" class="input" value="pictures" maxlength="100" autocomplete="off" />
+    </div>
+  </div>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { imageJob } from '@/client/image-job';
+  import { pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { find } from '@/client/dom';
+  import { UserError } from '@/lib/errors';
+  import { plural, safeName } from '@/lib/format';
+  import { readOrientation } from '@/lib/image/orientation';
+  import type { PdfPicture } from '@/lib/pdf/from-images';
+
+  const { form } = createFileTool(find('#images-to-pdf'), {
+    accept: ['jpg', 'png', 'webp', 'gif', 'bmp'],
+    thumbnails: true,
+    async run({ items, options, signal, progress }) {
+      const pictures: PdfPicture[] = [];
+      for (const [index, item] of items.entries()) {
+        signal.throwIfAborted();
+        progress((index / items.length) * 0.5, `Reading picture ${index + 1} of ${items.length}`);
+        const bytes = await readBytes(item.file);
+        // Upright JPG and PNG files go in unchanged, so no quality is lost.
+        if (item.kind === 'png' || (item.kind === 'jpg' && readOrientation(bytes) === 1)) {
+          pictures.push({ bytes, type: item.kind });
+          continue;
+        }
+        try {
+          const jpeg = await imageJob('convert', { file: item.file, options: { type: 'image/jpeg', quality: 0.94 } }, signal);
+          pictures.push({ bytes: await readBytes(jpeg), type: 'jpg' });
+        } catch (error) {
+          if (error instanceof UserError) throw new UserError(`“${item.file.name}”: ${error.message}`);
+          throw error;
+        }
+      }
+      const layout = {
+        size: options.get('size'),
+        orientation: options.get('orientation'),
+        margin: Number(options.get('margin')),
+      };
+      const output = await pdfJob<Uint8Array>(
+        'fromImages',
+        { pictures, layout },
+        {
+          signal,
+          progress: (fraction, label) => progress(0.5 + fraction / 2, label),
+          transfer: pictures.map((picture) => picture.bytes),
+        },
+      );
+      return {
+        title: 'Your PDF is ready',
+        files: [
+          {
+            name: `${safeName(String(options.get('name')), 'pictures')}.pdf`,
+            blob: pdfBlob(output),
+            note: plural(items.length, 'page'),
+          },
+        ],
+      };
+    },
+  });
+
+  form.addEventListener('change', () => {
+    find('[data-paper]', form).hidden = new FormData(form).get('size') === 'fit';
+  });
+</script>

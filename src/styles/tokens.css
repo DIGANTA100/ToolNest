@@ -1,0 +1,139 @@
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/hind-siliguri/files/hind-siliguri-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/hind-siliguri/files/hind-siliguri-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F, U+20AC, U+2122, U+2212;
+}
+/* Downloaded only when Bangla text is on the page. */
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/hind-siliguri/files/hind-siliguri-bengali-400-normal.woff2') format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff2') format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC;
+}
+
+:root {
+  color-scheme: light;
+
+  --bg: #f1f7f7;
+  --surface: #ffffff;
+  --sunken: #e3eeee;
+  --ink: #10272c;
+  --muted: #486166;
+  --line: #cddcdd;
+  --line-strong: #78949a;
+
+  --accent: #0a6871;
+  --accent-hover: #084f56;
+  --on-accent: #ffffff;
+  --accent-soft: #d3edef;
+  --yolk: #f2b632;
+
+  --danger: #a32a1c;
+  --danger-soft: #fbe6e2;
+  --warn-ink: #6b4700;
+  --warn-soft: #fdf0cf;
+  --good: #1d6b3f;
+  --good-soft: #dcf1e4;
+
+  --cat-pdf: #ac3a2a;
+  --cat-image: #20659f;
+  --cat-document: #6550a3;
+  --cat-data: #1d6b3f;
+  --cat-calculator: #8a5800;
+  --cat-developer: #2a6b45;
+  --cat-utility: #0a6871;
+  --cat-media: #9c3269;
+
+  --font: 'Hind Siliguri', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Bengali', sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Noto Sans Mono', monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --page: 1120px;
+  --gutter: 16px;
+}
+
+@media (min-width: 720px) {
+  :root {
+    --gutter: 28px;
+  }
+}
+
+/* The dark values appear twice: once for visitors who follow the system
+   setting and once for visitors who pick dark with the theme button. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0d191c;
+    --surface: #142529;
+    --sunken: #0a1416;
+    --ink: #e5f0f0;
+    --muted: #9fb6b9;
+    --line: #294146;
+    --line-strong: #64838a;
+    --accent: #6fcdd3;
+    --accent-hover: #93dde1;
+    --on-accent: #06262a;
+    --accent-soft: #143a3f;
+    --danger: #ff9d8d;
+    --danger-soft: #3d1b16;
+    --warn-ink: #f6cf77;
+    --warn-soft: #35290d;
+    --good: #83d6a5;
+    --good-soft: #14331f;
+    --cat-pdf: #f39a8b;
+    --cat-image: #8bbfee;
+    --cat-document: #bbaaf0;
+    --cat-data: #83d6a5;
+    --cat-calculator: #eebc62;
+    --cat-developer: #86d3a4;
+    --cat-utility: #6fcdd3;
+    --cat-media: #ee9cc3;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d191c;
+  --surface: #142529;
+  --sunken: #0a1416;
+  --ink: #e5f0f0;
+  --muted: #9fb6b9;
+  --line: #294146;
+  --line-strong: #64838a;
+  --accent: #6fcdd3;
+  --accent-hover: #93dde1;
+  --on-accent: #06262a;
+  --accent-soft: #143a3f;
+  --danger: #ff9d8d;
+  --danger-soft: #3d1b16;
+  --warn-ink: #f6cf77;
+  --warn-soft: #35290d;
+  --good: #83d6a5;
+  --good-soft: #14331f;
+  --cat-pdf: #f39a8b;
+  --cat-image: #8bbfee;
+  --cat-document: #bbaaf0;
+  --cat-data: #83d6a5;
+  --cat-calculator: #eebc62;
+  --cat-developer: #86d3a4;
+  --cat-utility: #6fcdd3;
+  --cat-media: #ee9cc3;
+}

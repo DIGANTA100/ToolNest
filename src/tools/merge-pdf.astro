@@ -1,0 +1,39 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="merge-pdf" accept=".pdf,application/pdf" subject="PDF files" action="Merge PDFs" multiple sortable>
+  <p class="field-help">The files are joined from top to bottom. Drag a row or use its arrows to change the order.</p>
+  <div class="field">
+    <label for="merge-name">Name of the new file</label>
+    <input id="merge-name" name="name" class="input" value="merged" maxlength="100" autocomplete="off" />
+  </div>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { inspectPdf, pageCountOf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { find } from '@/client/dom';
+  import { plural, safeName } from '@/lib/format';
+
+  createFileTool(find('#merge-pdf'), {
+    accept: ['pdf'],
+    minFiles: 2,
+    inspect: inspectPdf,
+    async run({ items, options, signal, progress }) {
+      const files = await Promise.all(items.map(async ({ file }) => ({ name: file.name, bytes: await readBytes(file) })));
+      const merged = await pdfJob<Uint8Array>('merge', { files }, { signal, progress, transfer: files.map((file) => file.bytes) });
+      const pages = items.reduce((sum, item) => sum + pageCountOf(item), 0);
+      return {
+        title: 'Your PDFs are merged',
+        files: [
+          {
+            name: `${safeName(String(options.get('name')), 'merged')}.pdf`,
+            blob: pdfBlob(merged),
+            note: plural(pages, 'page'),
+          },
+        ],
+      };
+    },
+  });
+</script>

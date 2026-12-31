@@ -1,0 +1,173 @@
+<div class="stack" id="code-scanner">
+  <div class="dropzone scan-start" data-start>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-camera>Scan with the camera</button>
+      <button type="button" class="btn" data-open>Choose a picture</button>
+    </div>
+    <p class="muted">You can also drop or paste a picture with a code here.</p>
+  </div>
+  <input type="file" accept="image/*" hidden data-file />
+  <div class="stack" data-live hidden>
+    <div class="viewer"><video data-video playsinline muted></video></div>
+    <div class="actions">
+      <button type="button" class="btn" data-stop>Stop the camera</button>
+      <p class="muted" role="status">Hold the code in front of the camera…</p>
+    </div>
+  </div>
+  <div class="message" role="status" data-status hidden></div>
+  <section class="stack" aria-label="Codes found" data-results></section>
+</div>
+
+<script>
+  import { copyText, el, find, toast } from '@/client/dom';
+  import { statusBox, wireFileButton } from '@/client/status';
+  import { UserError } from '@/lib/errors';
+  import { decodeImage } from '@/lib/image/canvas';
+  import { plural } from '@/lib/format';
+  import { describeCode, type FoundCode } from '@/lib/utility/scan';
+
+  const root = find('#code-scanner');
+  const video = find<HTMLVideoElement>('[data-video]', root);
+  const start = find('[data-start]', root);
+  const livePanel = find('[data-live]', root);
+  const results = find('[data-results]', root);
+  const status = statusBox(find('[data-status]', root));
+  let stream: MediaStream | null = null;
+
+  /** The reader (about 1 MB) is downloaded when it is first needed. */
+  const reader = () => import('@/client/code-reader');
+
+  function show(codes: FoundCode[]) {
+    results.replaceChildren(
+      ...codes.map((code) => {
+        const { kind, link, facts } = describeCode(code.text);
+        const card = el(
+          'div',
+          { class: 'answer stack found' },
+          el('p', { class: 'muted' }, `${code.format}, ${kind}`),
+          el('p', { class: 'found-text' }, code.text),
+        );
+        if (link) {
+          card.append(el('p', { class: 'message message-warn' }, 'This link opens ', el('strong', {}, link.host), '. Open it only if you expected that address.'));
+        }
+        if (facts.length > 0) card.append(el('p', {}, facts.map(([name, value]) => `${name}: ${value}`).join(' · ')));
+        const actions = el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn btn-primary', click: () => void copyText(code.text) }, 'Copy text'));
+        if (link) actions.append(el('a', { class: 'btn', href: link.href, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Open the link'));
+        card.append(actions);
+        return card;
+      }),
+    );
+  }
+
+  async function readPicture(file: Blob) {
+    stop();
+    results.replaceChildren();
+    status.say('info', 'Looking for codes…');
+    try {
+      const image = await decodeImage(file);
+      const { readCodes } = await reader();
+      const codes = await readCodes(image, true);
+      image.close();
+      if (codes.length === 0) throw new UserError('No code was found in this picture. Use a sharp picture where the whole code and some white space around it can be seen.');
+      status.say('good', `${plural(codes.length, 'code')} found.`);
+      show(codes);
+    } catch (error) {
+      status.fail(error);
+    }
+  }
+
+  function stop() {
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+    video.srcObject = null;
+    livePanel.hidden = true;
+    start.hidden = false;
+  }
+
+  function cameraProblem(error: unknown): UserError {
+    const name = error instanceof Error ? error.name : '';
+    if (name === 'NotAllowedError') return new UserError('The camera is blocked for this site. Allow it in the settings of your browser, or choose a picture instead.');
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') return new UserError('No camera was found. Choose a picture instead.');
+    return new UserError('The camera could not be started. Another app may be using it. You can choose a picture instead.');
+  }
+
+  async function scan() {
+    status.clear();
+    results.replaceChildren();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      status.fail(new UserError('This browser can’t use the camera here. Choose a picture instead.'));
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+      const current = stream;
+      start.hidden = true;
+      livePanel.hidden = false;
+      video.srcObject = stream;
+      await video.play();
+      const { readCodes } = await reader();
+      while (stream === current) {
+        if (video.readyState >= 2 && !document.hidden) {
+          const codes = await readCodes(video, false);
+          if (stream !== current) return;
+          if (codes.length > 0) {
+            stop();
+            navigator.vibrate?.(60);
+            toast('Code found');
+            show(codes);
+            results.querySelector('button')?.focus();
+            return;
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
+    } catch (error) {
+      stop();
+      status.fail(cameraProblem(error));
+    }
+  }
+
+  find('[data-camera]', root).addEventListener('click', () => void scan());
+  find('[data-stop]', root).addEventListener('click', stop);
+  wireFileButton(find('[data-open]', root), find<HTMLInputElement>('[data-file]', root), (file) => void readPicture(file), { target: root });
+  document.addEventListener('paste', (event) => {
+    const file = event.clipboardData?.files[0];
+    if (file) void readPicture(file);
+  });
+  // Never keep the camera running when the visitor leaves the page.
+  addEventListener('pagehide', stop);
+</script>
+
+<style>
+  .scan-start {
+    min-height: 200px;
+  }
+
+  .viewer {
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: #000;
+  }
+
+  .viewer video {
+    display: block;
+    width: 100%;
+    max-height: 60vh;
+  }
+
+  .actions {
+    align-items: center;
+    justify-content: center;
+  }
+
+  #code-scanner :global(.found) {
+    gap: 12px;
+  }
+
+  #code-scanner :global(.found-text) {
+    font-size: 1.15rem;
+    font-weight: 600;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

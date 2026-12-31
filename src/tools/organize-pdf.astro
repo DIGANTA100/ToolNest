@@ -1,0 +1,42 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="organize-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Save new PDF">
+  <Fragment slot="stage">
+    <p class="field-help">Use the buttons under a page to move, turn, copy or delete it. With a mouse you can also drag pages.</p>
+    <ul class="page-grid" data-pages></ul>
+    <div><button type="button" class="btn btn-small" data-restore>Undo all changes</button></div>
+  </Fragment>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { createPageGrid } from '@/client/page-grid';
+  import { inspectPdf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { find } from '@/client/dom';
+  import { explain, UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+
+  const root = find('#organize-pdf');
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    onChange([item]) {
+      if (item) grid.open(item.file).catch((error) => tool.showError(explain(error)));
+      else grid.close();
+    },
+    async run({ items: [item], signal, progress }) {
+      const plan = grid.plan();
+      if (plan.length === 0) throw new UserError('Every page was deleted. Press “Undo all changes” to bring them back.');
+      const bytes = await readBytes(item.file);
+      const output = await pdfJob<Uint8Array>('organize', { bytes, plan }, { signal, progress, transfer: [bytes] });
+      return {
+        title: 'Your new PDF is ready',
+        files: [{ name: `${baseName(item.file.name)}-organized.pdf`, blob: pdfBlob(output), note: plural(plan.length, 'page') }],
+      };
+    },
+  });
+  const grid = createPageGrid(find('[data-pages]', root), { edit: true, onChange: tool.clearResult });
+  find('[data-restore]', root).addEventListener('click', () => grid.restore());
+</script>

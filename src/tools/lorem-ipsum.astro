@@ -1,0 +1,41 @@
+<form class="stack" id="lorem-ipsum">
+  <div class="fields">
+    <div class="field">
+      <label for="li-count">How many</label>
+      <input id="li-count" name="count" class="input" type="number" inputmode="numeric" min="1" max="500" value="3" />
+    </div>
+    <div class="field">
+      <label for="li-unit">Of what</label>
+      <select id="li-unit" name="unit" class="select">
+        <option value="paragraphs">Paragraphs</option>
+        <option value="sentences">Sentences</option>
+        <option value="words">Words</option>
+      </select>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" name="classic" checked /> Start with “Lorem ipsum dolor sit amet”</label>
+  <div class="field">
+    <label for="li-output">Text</label>
+    <textarea id="li-output" class="textarea" readonly></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-copy="#li-output">Copy text</button>
+    <button type="submit" class="btn">Make another</button>
+  </div>
+</form>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { loremIpsum, type LoremUnit } from '@/lib/text/lorem';
+
+  const form = find<HTMLFormElement>('#lorem-ipsum');
+  const update = () => {
+    const options = new FormData(form);
+    const count = Math.min(500, Math.max(1, Math.floor(Number(options.get('count')) || 1)));
+    find<HTMLTextAreaElement>('#li-output').value = loremIpsum(options.get('unit') as LoremUnit, count, options.has('classic'));
+  };
+  live(form, update);
+  form.addEventListener('submit', update);
+  wireCopyButtons(form);
+</script>

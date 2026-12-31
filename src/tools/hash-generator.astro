@@ -1,0 +1,101 @@
+---
+import { hashNames } from '@/lib/dev/ids';
+---
+
+<form class="stack" id="hash-generator">
+  <div class="field">
+    <label for="hg-input">Your text</label>
+    <textarea id="hg-input" class="textarea textarea-code" spellcheck="false" autocapitalize="off"></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" data-open>Use a file instead</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+  <input type="file" hidden data-file />
+  <div class="message" role="status" data-status hidden></div>
+  <div class="value-list">
+    {
+      hashNames.map((name) => (
+        <div>
+          <span class="value-name">{name}</span>
+          <strong id={`hg-${name}`} data-hash={name} />
+          <button type="button" class="btn btn-small" data-copy={`#hg-${name}`} aria-label={`Copy ${name}`}>Copy</button>
+        </div>
+      ))
+    }
+  </div>
+  <div class="field">
+    <label for="hg-expected">Compare with a hash you were given (optional)</label>
+    <input id="hg-expected" class="input input-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
+  </div>
+  <p class="message" role="status" data-match hidden></p>
+</form>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { live, statusBox, wireFileButton } from '@/client/status';
+  import { hash, type HashName } from '@/lib/dev/ids';
+  import { formatBytes } from '@/lib/format';
+
+  const form = find<HTMLFormElement>('#hash-generator');
+  const input = find<HTMLTextAreaElement>('#hg-input');
+  const expected = find<HTMLInputElement>('#hg-expected');
+  const cells = [...form.querySelectorAll<HTMLElement>('[data-hash]')];
+  const status = statusBox(find('[data-status]', form));
+  const match = statusBox(find('[data-match]', form));
+  let file: File | null = null;
+  let turn = 0;
+
+  function compare() {
+    const wanted = expected.value.trim().toLowerCase();
+    if (!wanted) return match.clear();
+    const found = cells.find((cell) => cell.textContent === wanted);
+    if (found) match.say('good', `It is the same. The ${found.dataset.hash} hash matches.`);
+    else match.say('error', 'It is different from all of the hashes above.');
+  }
+
+  async function update() {
+    const ticket = (turn += 1);
+    try {
+      const data = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(input.value);
+      const values = await Promise.all(cells.map((cell) => hash(cell.dataset.hash as HashName, data)));
+      if (ticket !== turn) return;
+      cells.forEach((cell, index) => (cell.textContent = values[index]));
+      compare();
+    } catch (error) {
+      status.fail(error);
+    }
+  }
+
+  input.addEventListener('input', () => {
+    file = null;
+    status.clear();
+  });
+  live(form, () => void update());
+  wireFileButton(
+    find('[data-open]', form),
+    find<HTMLInputElement>('[data-file]', form),
+    (chosen) => {
+      file = chosen;
+      input.value = '';
+      status.say('info', `These are the hashes of ${chosen.name} (${formatBytes(chosen.size)}).`);
+      void update();
+    },
+    { maxBytes: 500 * 1024 * 1024, onTooLarge: (message) => status.say('error', message), target: form },
+  );
+  find('[data-clear]', form).addEventListener('click', () => {
+    file = null;
+    input.value = '';
+    expected.value = '';
+    status.clear();
+    void update();
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>
+
+<style>
+  .textarea {
+    min-height: 130px;
+  }
+</style>

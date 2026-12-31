@@ -1,0 +1,26 @@
+# Third-party licences
+
+Open-source work that is delivered to visitors of the site. The build collects the full licence texts in `/third-party-licenses.txt`, and visitors can read the list on the credits page. Both come from `src/data/credits.ts`.
+
+| Project | Version | Licence | Used for |
+| --- | --- | --- | --- |
+| [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib) | 2.11.1 | MIT | Creates and changes PDF files |
+| [culori](https://github.com/Evercoder/culori) | 4.0.2 | MIT | Colours in PDF files |
+| [node-html-better-parser](https://github.com/Sharcoux/node-html-better-parser) | 1.6.0 | MIT | Part of pdf-lib |
+| [tslib](https://github.com/microsoft/tslib) | 2.9.1 | 0BSD | Part of pdf-lib |
+| [PDF.js](https://github.com/mozilla/pdf.js) | 6.5.438 | Apache-2.0 | Draws PDF pages |
+| [heic-to, with libheif and libde265](https://github.com/hoppergee/heic-to) | 1.6.7 | LGPL-3.0 | Reads HEIC photos |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | Makes ZIP files |
+| [jsdiff](https://github.com/kpdecker/jsdiff) | 10.0.1 | BSD-3-Clause | Finds differences between texts |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | Makes QR codes |
+| [Hind Siliguri](https://github.com/itfoundry/hind-siliguri) | 6.0.0 | OFL-1.1 | Typeface for English and Bangla |
+| [Lucide](https://lucide.dev) | 1.97.0 | ISC | Icons |
+| [Astro](https://astro.build) | 7.5.5 | MIT | Builds the website |
+
+## Notes
+
+- **LGPL-3.0 (heic-to):** used without changes and loaded as a separate file, so it can be replaced. Keep the link to its source on the credits page.
+- **PDF.js** also brings Liberation and Foxit fonts. Their licences are copied with them to `/vendor/pdfjs/standard_fonts/`.
+- **Not allowed:** AGPL, non-commercial licences, and anything without a clear licence.
+
+Tools used only while building or testing are listed in `package.json` and are not delivered to visitors.

@@ -1,0 +1,96 @@
+export interface Credit {
+  name: string;
+  /** Package in node_modules, used to collect the licence text. */
+  package: string;
+  url: string;
+  license: string;
+  use: string;
+}
+
+/** Open-source work that is delivered to visitors. */
+export const credits: Credit[] = [
+  {
+    name: 'pdf-lib (Cantoo fork)',
+    package: '@cantoo/pdf-lib',
+    url: 'https://github.com/cantoo-scribe/pdf-lib',
+    license: 'MIT',
+    use: 'Creates and changes PDF files',
+  },
+  {
+    name: 'culori',
+    package: 'culori',
+    url: 'https://github.com/Evercoder/culori',
+    license: 'MIT',
+    use: 'Colours in PDF files',
+  },
+  {
+    name: 'node-html-better-parser',
+    package: 'node-html-better-parser',
+    url: 'https://github.com/Sharcoux/node-html-better-parser',
+    license: 'MIT',
+    use: 'Part of pdf-lib',
+  },
+  {
+    name: 'tslib',
+    package: 'tslib',
+    url: 'https://github.com/microsoft/tslib',
+    license: '0BSD',
+    use: 'Part of pdf-lib',
+  },
+  {
+    name: 'PDF.js',
+    package: 'pdfjs-dist',
+    url: 'https://github.com/mozilla/pdf.js',
+    license: 'Apache-2.0',
+    use: 'Draws PDF pages',
+  },
+  {
+    name: 'heic-to, with libheif and libde265',
+    package: 'heic-to',
+    url: 'https://github.com/hoppergee/heic-to',
+    license: 'LGPL-3.0',
+    use: 'Reads HEIC photos',
+  },
+  {
+    name: 'fflate',
+    package: 'fflate',
+    url: 'https://github.com/101arrowz/fflate',
+    license: 'MIT',
+    use: 'Makes ZIP files',
+  },
+  {
+    name: 'jsdiff',
+    package: 'diff',
+    url: 'https://github.com/kpdecker/jsdiff',
+    license: 'BSD-3-Clause',
+    use: 'Finds differences between texts',
+  },
+  {
+    name: 'qrcode-generator',
+    package: 'qrcode-generator',
+    url: 'https://github.com/kazuhikoarase/qrcode-generator',
+    license: 'MIT',
+    use: 'Makes QR codes',
+  },
+  {
+    name: 'Hind Siliguri',
+    package: '@fontsource/hind-siliguri',
+    url: 'https://github.com/itfoundry/hind-siliguri',
+    license: 'OFL-1.1',
+    use: 'Typeface for English and Bangla',
+  },
+  {
+    name: 'Lucide',
+    package: '@lucide/astro',
+    url: 'https://lucide.dev',
+    license: 'ISC',
+    use: 'Icons',
+  },
+  {
+    name: 'Astro',
+    package: 'astro',
+    url: 'https://astro.build',
+    license: 'MIT',
+    use: 'Builds the website',
+  },
+];

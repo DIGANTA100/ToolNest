@@ -1,0 +1,41 @@
+---
+import Article from '@/layouts/Article.astro';
+import { credits } from '@/data/credits';
+import { site } from '@/data/site';
+---
+
+<Article
+  title="Credits"
+  description={`The open-source libraries, typeface and icons that ${site.name} is built with, with their licences and links to the source code.`}
+>
+  <p>{site.name} is built on work that other people share freely. Thank you to everyone who makes and maintains these projects.</p>
+  <div class="table">
+    <table>
+      <thead><tr><th>Project</th><th>What it does here</th><th>Licence</th></tr></thead>
+      <tbody>
+        {
+          credits.map((item) => (
+            <tr>
+              <td><a href={item.url}>{item.name}</a></td>
+              <td>{item.use}</td>
+              <td>{item.license}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p>The full licence texts are in <a href="/third-party-licenses.txt">one text file</a>.</p>
+  <h2>About the HEIC reader</h2>
+  <p>
+    The HEIC reader is used under the GNU Lesser General Public License, version 3. It is not modified, it is loaded as a
+    separate file, and its source code is available at the link above. You are free to replace it with your own version when
+    you build the site from <a href={site.repository}>its source code</a>.
+  </p>
+</Article>
+
+<style>
+  .table {
+    overflow-x: auto;
+  }
+</style>

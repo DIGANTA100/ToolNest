@@ -11,3 +11,12 @@ Free online tools for PDF, images, documents, calculators and more. Fast, mobile
 - **Fast:** a tool's libraries load only on the page that needs them.
 - **Accessible:** keyboard friendly, clearly labelled and readable.
 - **Openly licensed:** only libraries that permit commercial use.
+
+## Planned stack
+
+- [Astro](https://astro.build) with TypeScript, built as a static site
+- Web Workers for heavy processing
+- Vitest and Playwright for testing
+- Cloudflare Workers static assets for hosting
+
+See the [roadmap](docs/ROADMAP.md) for the full list of planned tools.

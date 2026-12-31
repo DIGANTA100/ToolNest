@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = 8788;
+/** Set BASE_URL to test a site that is already online. */
+const online = process.env.BASE_URL;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -9,7 +11,7 @@ export default defineConfig({
   timeout: 60_000,
   reporter: [['list']],
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL: online ?? `http://localhost:${port}`,
     trace: 'retain-on-failure',
   },
   projects: [
@@ -20,7 +22,7 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Galaxy S9+'], viewport: { width: 360, height: 740 } } },
   ],
   // Serves dist/ the way Cloudflare does, including the _headers file.
-  webServer: {
+  webServer: online ? undefined : {
     command: `npx wrangler dev --port ${port}`,
     url: `http://localhost:${port}`,
     reuseExistingServer: true,

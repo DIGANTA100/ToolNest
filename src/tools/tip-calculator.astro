@@ -1,0 +1,61 @@
+<form class="stack" id="tip-calculator">
+  <div class="fields">
+    <div class="field"><label for="ti-bill">Bill</label><input id="ti-bill" class="input" type="text" inputmode="decimal" value="1,200" autocomplete="off" /></div>
+    <div class="field"><label for="ti-rate">Tip (%)</label><input id="ti-rate" class="input" type="text" inputmode="decimal" value="10" autocomplete="off" /></div>
+    <div class="field"><label for="ti-people">People</label><input id="ti-people" class="input" type="number" inputmode="numeric" min="1" max="500" value="2" /></div>
+  </div>
+  <div class="actions" role="group" aria-label="Common tips">
+    {[5, 10, 15, 20].map((rate) => <button type="button" class="btn btn-small" data-rate={rate}>{rate}%</button>)}
+  </div>
+  <label class="check"><input type="checkbox" name="round" /> Round each share up to a whole number</label>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="stack" data-result>
+    <div class="answer" role="status">
+      <p class="muted" data-each-label></p>
+      <p class="answer-main" data-each></p>
+    </div>
+    <dl class="stats">
+      <div><dt data-tip-label></dt><dd data-tip></dd></div>
+      <div><dt>Total with tip</dt><dd data-total></dd></div>
+    </dl>
+  </div>
+</form>
+
+<script>
+  import { find } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { money, tip } from '@/lib/calc/money';
+  import { formatNumber, readNumber } from '@/lib/calc/numbers';
+
+  const form = find<HTMLFormElement>('#tip-calculator');
+  const field = (id: string) => find<HTMLInputElement>(`#ti-${id}`);
+  const set = (name: string, text: string) => (find(`[data-${name}]`, form).textContent = text);
+
+  function update() {
+    const bill = readNumber(field('bill').value);
+    const rate = readNumber(field('rate').value || '0');
+    const people = Number(field('people').value);
+    let message = '';
+    if (bill === null || bill < 0) message = 'Enter the bill as a number.';
+    else if (rate === null || rate < 0 || rate > 1000) message = 'Enter the tip as a percentage, for example 10.';
+    else if (!Number.isInteger(people) || people < 1 || people > 500) message = 'Enter a number of people from 1 to 500.';
+    find('[data-error]', form).hidden = !message;
+    set('error', message);
+    find('[data-result]', form).hidden = !!message;
+    if (message) return;
+    const result = tip(bill!, rate!, people, new FormData(form).has('round'));
+    set('each-label', people === 1 ? 'You pay' : 'Each person pays');
+    set('each', money(result.each));
+    set('tip', money(result.tip));
+    set('tip-label', `Tip (${formatNumber(Number(result.rate.toFixed(1)))}%)`);
+    set('total', money(result.total));
+  }
+
+  for (const button of form.querySelectorAll<HTMLElement>('[data-rate]')) {
+    button.addEventListener('click', () => {
+      field('rate').value = button.dataset.rate!;
+      update();
+    });
+  }
+  live(form, update);
+</script>

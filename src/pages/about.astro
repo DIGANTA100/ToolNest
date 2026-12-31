@@ -1,0 +1,40 @@
+---
+import Article from '@/layouts/Article.astro';
+import { site } from '@/data/site';
+import { tools } from '@/data/tools';
+---
+
+<Article
+  title={`About ${site.name}`}
+  description={`What ${site.name} is, how its tools work inside your browser without uploading files, and how to check that for yourself.`}
+>
+  <p>
+    {site.name} is a free collection of {tools.length} tools for everyday jobs: joining PDFs, shrinking photos, counting words,
+    working out dates and more. There is no account to make and nothing to install.
+  </p>
+  <h2>How it works</h2>
+  <p>
+    Many online tools send your file to a server, change it there and send it back. {site.name} sends the tool to you
+    instead. The page downloads a small program, and your browser runs it on your own device. The file is read from your
+    device and the result is saved back to it.
+  </p>
+  <p>This has a few effects that are good to know:</p>
+  <ul>
+    <li>We never receive your files, so we can’t read, lose or leak them.</li>
+    <li>There is no upload to wait for. The speed depends on your device.</li>
+    <li>Very large files may be too much for a phone with little memory. A computer can handle more.</li>
+  </ul>
+  <h2>Check it yourself</h2>
+  <p>
+    Open a tool, use it once so that everything is loaded, then switch off your internet and use it again. It still works. If
+    you know your way around a browser, open the network panel and watch: your file is not in any request. The site also
+    sends a security rule that tells your browser to block connections to any other server.
+  </p>
+  <h2>Open code</h2>
+  <p>
+    The source code is <a href={site.repository}>public on GitHub</a>, so anyone can look at how a tool works. The tools are
+    built with the help of open-source projects, listed on the <a href="/credits/">credits page</a>.
+  </p>
+  <h2>Found a problem?</h2>
+  <p>Please <a href="/contact/">tell us</a>. Reports with the name of the tool and your browser are the most useful.</p>
+</Article>

@@ -1,0 +1,34 @@
+---
+import Article from '@/layouts/Article.astro';
+import { site } from '@/data/site';
+---
+
+<Article
+  title="Contact"
+  heading="Contact us"
+  description={`How to report a problem with a ${site.name} tool, ask a question or suggest a new tool, and what to include so it can be fixed.`}
+>
+  <p>Questions, problems and ideas for new tools are all welcome.</p>
+  {
+    site.contactEmail && (
+      <p>
+        <strong>Email:</strong> <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>
+      </p>
+    )
+  }
+  <p>
+    <strong>On GitHub:</strong> <a href={`${site.repository}/issues`}>open an issue</a>. You need a free GitHub account, and
+    anyone can read what you write there.
+  </p>
+  <h2>When you report a problem</h2>
+  <p>Please include:</p>
+  <ul>
+    <li>the name of the tool</li>
+    <li>what you did and what happened, with the exact message if there was one</li>
+    <li>your device and browser, for example “Android phone, Chrome”</li>
+  </ul>
+  <p>
+    <strong>Please don’t send private files.</strong> We can’t see the files you use here, so describe the file instead: its
+    type, its size and the number of pages.
+  </p>
+</Article>

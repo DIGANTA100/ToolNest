@@ -13,6 +13,11 @@ Open-source work that is delivered to visitors of the site. The build collects t
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | Makes ZIP files |
 | [jsdiff](https://github.com/kpdecker/jsdiff) | 10.0.1 | BSD-3-Clause | Finds differences between texts |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | Makes QR codes |
+| [Terser](https://github.com/terser/terser) | 5.51.4 | BSD-2-Clause | Shortens JavaScript |
+| [CSSO](https://github.com/css/csso) | 5.0.5 | MIT | Shortens CSS |
+| [CSSTree](https://github.com/csstree/csstree) | 3.2.1 | MIT | Reads CSS |
+| [JsBarcode](https://github.com/lindell/JsBarcode) | 3.12.3 | MIT | Makes barcodes |
+| [zxing-wasm, with ZXing-C++](https://github.com/Sec-ant/zxing-wasm) | 3.1.9 | MIT | Reads QR codes and barcodes |
 | [Hind Siliguri](https://github.com/itfoundry/hind-siliguri) | 6.0.0 | OFL-1.1 | Typeface for English and Bangla |
 | [Lucide](https://lucide.dev) | 1.97.0 | ISC | Icons |
 | [Astro](https://astro.build) | 7.5.5 | MIT | Builds the website |

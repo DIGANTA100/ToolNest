@@ -13,7 +13,7 @@ const fallback: Record<string, string> = {
 
 async function licenseText(name: string, license: string): Promise<string> {
   const folder = `node_modules/${name}`;
-  const file = (await readdir(folder)).find((entry) => /^(licen[cs]e|copying)/i.test(entry));
+  const file = (await readdir(folder)).find((entry) => /licen[cs]e|copying/i.test(entry));
   if (file) return (await readFile(`${folder}/${file}`, 'utf8')).trim();
   const text = fallback[license];
   if (!text) throw new Error(`No licence text for ${name}`);

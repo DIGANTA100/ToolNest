@@ -5,7 +5,10 @@ import { addFiles, expect, makeImage, makePdf, openTool, runTool, test } from '.
 test.skip(({ browserName, isMobile }) => browserName !== 'chromium' || isMobile, 'one browser is enough for these rules');
 
 async function check(page: Page, label: string) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page })
+    // The colour sample shows poor contrast on purpose, next to the figures.
+    .exclude('.swatch')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((item) => `${label}: ${item.id} at ${item.nodes.map((node) => node.target).join(' | ')}`)).toEqual([]);
 }
 

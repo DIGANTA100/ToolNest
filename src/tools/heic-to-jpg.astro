@@ -1,0 +1,52 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="heic-to-jpg" accept="image/heic,image/heif,.heic,.heif" subject="HEIC photos" action="Convert" multiple>
+  <fieldset>
+    <legend>Convert to</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="type" value="image/jpeg" checked /><span>JPG<small>Best for photos</small></span></label>
+      <label class="choice"><input type="radio" name="type" value="image/png" /><span>PNG<small>No quality loss, much larger</small></span></label>
+    </div>
+  </fieldset>
+  <div class="field" data-quality>
+    <label for="hc-quality">Quality: <output data-quality-value>90</output>%</label>
+    <input id="hc-quality" name="quality" type="range" min="50" max="100" step="5" value="90" />
+  </div>
+  <p class="field-help">The first conversion downloads the HEIC reader, about 3 MB. After that it is stored by your browser.</p>
+</FileTool>
+
+<script>
+  import { createFileTool } from '@/client/file-tool';
+  import { forEachImage } from '@/client/image-job';
+  import { find } from '@/client/dom';
+  import { messages, UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+  import { extensions } from '@/lib/image/canvas';
+
+  const { form } = createFileTool(find('#heic-to-jpg'), {
+    accept: ['heic'],
+    zipName: 'converted-photos.zip',
+    async run({ items, options, signal, progress }) {
+      const type = String(options.get('type')) as 'image/jpeg' | 'image/png';
+      const quality = Number(options.get('quality')) / 100;
+      progress(0, 'Loading the HEIC reader');
+      const { heicTo } = await import('heic-to/csp').catch(() => {
+        throw new UserError('The HEIC reader could not be downloaded. Check your connection and try again.');
+      });
+      const files = await forEachImage(items, { signal, progress }, async ({ file }) => {
+        const blob = await heicTo({ blob: file, type, quality }).catch(() => {
+          throw new UserError(`“${file.name}”: ${messages.damagedImage}`);
+        });
+        return { name: `${baseName(file.name)}.${extensions[type]}`, blob, before: file.size };
+      });
+      return { files, title: files.length > 1 ? 'Your photos are converted' : 'Your photo is converted' };
+    },
+  });
+
+  form.addEventListener('input', () => {
+    find('[data-quality]', form).hidden = new FormData(form).get('type') !== 'image/jpeg';
+    find('[data-quality-value]', form).textContent = find<HTMLInputElement>('#hc-quality', form).value;
+  });
+</script>

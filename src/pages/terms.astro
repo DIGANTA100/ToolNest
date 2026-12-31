@@ -1,0 +1,50 @@
+---
+import Article from '@/layouts/Article.astro';
+import { site } from '@/data/site';
+---
+
+<Article
+  title="Terms of use"
+  dated
+  description={`The rules for using ${site.name}: what you may do with the free tools, who owns your files, and what we can and can’t promise.`}
+>
+  <p>By using {site.name} you agree to these terms. If you don’t agree, please don’t use the site.</p>
+
+  <h2>Using the tools</h2>
+  <ul>
+    <li>You may use the tools for free, for personal and business work.</li>
+    <li>Only use files you own or have permission to change.</li>
+    <li>Don’t use the site for anything illegal, and don’t try to break, overload or misuse it.</li>
+  </ul>
+
+  <h2>Your files belong to you</h2>
+  <p>
+    Your files are processed on your device and we never receive them. You keep every right to your files and to the results.
+    You are also responsible for them, so keep a copy of your original and check a result before you rely on it.
+  </p>
+
+  <h2>No guarantee</h2>
+  <p>
+    The site is free and is offered as it is. We work to make the tools correct, but we can’t promise that they are free of
+    errors, that they suit your purpose, or that the site is always available. Tools may change or be removed.
+  </p>
+
+  <h2>Our responsibility</h2>
+  <p>
+    As far as the law allows, we are not responsible for losses that come from using the site or from not being able to use
+    it, including lost files or data. Nothing in these terms takes away rights that the law gives you and that can’t be
+    waived.
+  </p>
+
+  <h2>Other people’s work</h2>
+  <p>
+    The tools use open-source software that belongs to its authors and has its own licences. See the
+    <a href="/credits/">credits page</a>.
+  </p>
+
+  <h2>Changes</h2>
+  <p>We may update these terms. The date at the top shows the latest version. If you keep using the site, the new terms apply.</p>
+
+  <h2>Questions</h2>
+  <p>See the <a href="/contact/">contact page</a>.</p>
+</Article>

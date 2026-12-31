@@ -1,0 +1,41 @@
+---
+import Article from '@/layouts/Article.astro';
+import { site } from '@/data/site';
+---
+
+<Article
+  title="Disclaimer"
+  dated
+  description={`Results from ${site.name} are for general use. Learn when to check them again, such as for legal, money, land or official documents.`}
+>
+  <p>
+    The tools and articles on {site.name} are for general use and information. They are not legal, financial, medical or other
+    professional advice.
+  </p>
+
+  <h2>Check results that matter</h2>
+  <ul>
+    <li>
+      <strong>Calculators</strong> follow the formula shown on their page. An office, bank, school or court may count in a
+      different way.
+    </li>
+    <li>
+      <strong>Land units</strong> such as katha and bigha differ from place to place. Use official records when you buy, sell or
+      divide land.
+    </li>
+    <li>
+      <strong>Documents and photos</strong> should be opened and checked before you send or print them, and before you delete the
+      original.
+    </li>
+    <li><strong>Passwords</strong> are only as safe as the way you store and use them.</li>
+  </ul>
+
+  <h2>Links</h2>
+  <p>We link to other websites when they are useful. We don’t control them and are not responsible for their content.</p>
+
+  <h2>Names and trademarks</h2>
+  <p>
+    Product names on this site, such as Windows, iPhone and Microsoft Word, belong to their owners. They are used only to
+    explain what works with what. {site.name} is not connected with or endorsed by these companies.
+  </p>
+</Article>

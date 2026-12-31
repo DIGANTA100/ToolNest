@@ -1,0 +1,122 @@
+---
+const sums = [
+  { id: 'of', title: 'Percent of a number', before: 'What is', middle: '% of', after: '?', a: '15', b: '200' },
+  { id: 'is', title: 'One number as a percent of another', before: '', middle: 'is what percent of', after: '?', a: '45', b: '60' },
+  { id: 'change', title: 'Increase or decrease', before: 'From', middle: 'to', after: '', a: '80', b: '100' },
+  { id: 'add', title: 'Add or take away a percent', before: 'Start with', middle: 'and change it by', after: '%', a: '1500', b: '-10' },
+];
+---
+
+<div id="percentage-calculator">
+  {
+    sums.map((sum) => (
+      <section class="sum" data-sum={sum.id} aria-label={sum.title}>
+        <h2>{sum.title}</h2>
+        <div class="sum-row">
+          <span>{sum.before}</span>
+          <input class="input" type="text" inputmode="text" autocomplete="off" value={sum.a} aria-label={`${sum.title}: first number`} />
+          <span>{sum.middle}</span>
+          <input class="input" type="text" inputmode="text" autocomplete="off" value={sum.b} aria-label={`${sum.title}: second number`} />
+          <span>{sum.after}</span>
+        </div>
+        <p class="sum-answer" role="status" />
+        <p class="muted" data-working />
+      </section>
+    ))
+  }
+</div>
+
+<script>
+  import { find } from '@/client/dom';
+  import { addPercent, asPercent, formatNumber as show, percentChange, percentOf, readNumber } from '@/lib/calc/numbers';
+
+  type Answer = { text: string; working: string };
+
+  const sums: Record<string, (a: number, b: number) => Answer> = {
+    of: (a, b) => ({
+      text: show(percentOf(a, b)),
+      working: `${show(b)} × ${show(a)} ÷ 100 = ${show(percentOf(a, b))}`,
+    }),
+    is(a, b) {
+      const result = asPercent(a, b);
+      if (result === null) return { text: 'There is no answer', working: 'Nothing can be a percentage of zero.' };
+      return { text: `${show(result)}%`, working: `${show(a)} ÷ ${show(b)} × 100 = ${show(result)}%` };
+    },
+    change(a, b) {
+      const result = percentChange(a, b);
+      if (result === null) return { text: 'There is no answer', working: 'A change from zero has no percentage.' };
+      const word = result > 0 ? 'increase' : result < 0 ? 'decrease' : 'change';
+      return {
+        text: `${show(Math.abs(result))}% ${word}`,
+        working: `(${show(b)} − ${show(a)}) ÷ ${show(Math.abs(a))} × 100 = ${show(result)}%`,
+      };
+    },
+    add: (a, b) => ({
+      text: show(addPercent(a, b)),
+      working: `${show(a)} ${b < 0 ? '−' : '+'} ${show(Math.abs(percentOf(b, a)))} = ${show(addPercent(a, b))}`,
+    }),
+  };
+
+  for (const section of document.querySelectorAll<HTMLElement>('[data-sum]')) {
+    const inputs = [...section.querySelectorAll('input')];
+    const answer = find('.sum-answer', section);
+    const working = find('[data-working]', section);
+    const update = () => {
+      const values = inputs.map((input) => readNumber(input.value));
+      inputs.forEach((input, index) => {
+        input.setAttribute('aria-invalid', String(input.value.trim() !== '' && values[index] === null));
+      });
+      const [a, b] = values;
+      const result = a === null || b === null ? { text: '–', working: 'Enter two numbers.' } : sums[section.dataset.sum!](a, b);
+      answer.textContent = result.text;
+      working.textContent = result.working;
+    };
+    section.addEventListener('input', update);
+    update();
+  }
+</script>
+
+<style>
+  .sum {
+    display: grid;
+    gap: 10px;
+    padding-block: 22px;
+    border-top: 1px solid var(--line);
+  }
+
+  .sum:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .sum:last-child {
+    padding-bottom: 0;
+  }
+
+  h2 {
+    font-size: 1.12rem;
+  }
+
+  .sum-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sum-row span:empty {
+    display: none;
+  }
+
+  .sum-row .input {
+    width: 130px;
+  }
+
+  .sum-answer {
+    color: var(--accent);
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+</style>

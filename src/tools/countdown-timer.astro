@@ -1,0 +1,180 @@
+<div class="stack" id="countdown-timer">
+  <form class="stack" data-setup>
+    <div class="actions centred" role="group" aria-label="Common times">
+      {[1, 3, 5, 10, 15, 25, 45, 60].map((minutes) => <button type="button" class="btn btn-small" data-minutes={minutes}>{minutes} min</button>)}
+    </div>
+    <div class="time-fields">
+      <div class="field"><label for="cd-hours">Hours</label><input id="cd-hours" class="input" type="number" inputmode="numeric" min="0" max="99" value="0" /></div>
+      <div class="field"><label for="cd-minutes">Minutes</label><input id="cd-minutes" class="input" type="number" inputmode="numeric" min="0" max="59" value="5" /></div>
+      <div class="field"><label for="cd-seconds">Seconds</label><input id="cd-seconds" class="input" type="number" inputmode="numeric" min="0" max="59" value="0" /></div>
+    </div>
+    <p class="message message-error" role="alert" data-error hidden>Enter a time of at least one second.</p>
+    <div class="actions centred"><button type="submit" class="btn btn-primary">Start</button></div>
+  </form>
+  <div class="stack" data-running hidden>
+    <p class="big-time" role="timer" aria-live="off" data-time></p>
+    <progress max="1" aria-label="Time left" data-bar></progress>
+    <p class="message message-good centre" role="alert" data-done hidden>Time is up.</p>
+    <div class="actions centred">
+      <button type="button" class="btn btn-primary" data-pause>Pause</button>
+      <button type="button" class="btn" data-again>Start again</button>
+      <button type="button" class="btn btn-quiet" data-close>Set a new time</button>
+    </div>
+  </div>
+  <p class="field-help centre">Keep this page open and the sound of your device on. A phone that goes to sleep can delay the alarm.</p>
+</div>
+
+<script>
+  import { find } from '@/client/dom';
+  import { keepAwake } from '@/client/wake';
+  import { clock } from '@/lib/utility/duration';
+
+  const root = find('#countdown-timer');
+  const setup = find<HTMLFormElement>('[data-setup]', root);
+  const running = find('[data-running]', root);
+  const display = find('[data-time]', root);
+  const bar = find<HTMLProgressElement>('[data-bar]', root);
+  const done = find('[data-done]', root);
+  const pause = find<HTMLButtonElement>('[data-pause]', root);
+  const field = (name: string) => find<HTMLInputElement>(`#cd-${name}`);
+  const awake = keepAwake();
+  const title = document.title;
+  let length = 0;
+  let endsAt: number | null = null;
+  let left = 0;
+  let timer = 0;
+  let sound: AudioContext | null = null;
+  let ringing = 0;
+
+  /** Three short beeps, made by the browser, so no sound file is needed. */
+  function beep() {
+    if (!sound) return;
+    for (let index = 0; index < 3; index += 1) {
+      const at = sound.currentTime + index * 0.28;
+      const tone = sound.createOscillator();
+      const volume = sound.createGain();
+      tone.frequency.value = 880;
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+      tone.connect(volume).connect(sound.destination);
+      tone.start(at);
+      tone.stop(at + 0.22);
+    }
+  }
+
+  function silence() {
+    clearInterval(ringing);
+    ringing = 0;
+  }
+
+  function finish() {
+    clearInterval(timer);
+    endsAt = null;
+    left = 0;
+    awake.off();
+    done.hidden = false;
+    pause.textContent = 'Stop the alarm';
+    beep();
+    let rounds = 0;
+    ringing = window.setInterval(() => {
+      rounds += 1;
+      if (rounds >= 20) silence();
+      else beep();
+    }, 1500);
+  }
+
+  function draw() {
+    if (endsAt !== null) left = Math.max(0, endsAt - Date.now());
+    if (endsAt !== null && left === 0) finish();
+    // Rounded up, so the last second is shown as 1 and not as 0.
+    const text = clock(Math.ceil(left / 1000) * 1000);
+    display.textContent = text;
+    bar.value = length === 0 ? 0 : left / length;
+    document.title = done.hidden ? `${text} · ${title}` : `Time is up · ${title}`;
+  }
+
+  function go(milliseconds: number) {
+    silence();
+    done.hidden = true;
+    left = milliseconds;
+    endsAt = Date.now() + milliseconds;
+    pause.textContent = 'Pause';
+    awake.on();
+    clearInterval(timer);
+    timer = window.setInterval(draw, 200);
+    draw();
+  }
+
+  setup.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = (name: string) => Math.max(0, Math.floor(Number(field(name).value) || 0));
+    length = (value('hours') * 3600 + value('minutes') * 60 + value('seconds')) * 1000;
+    find('[data-error]', root).hidden = length > 0;
+    if (length === 0) return;
+    // Browsers allow sound only after a click, so it is prepared here.
+    if (typeof AudioContext !== 'undefined') sound ??= new AudioContext();
+    void sound?.resume();
+    setup.hidden = true;
+    running.hidden = false;
+    go(length);
+    pause.focus();
+  });
+  for (const button of setup.querySelectorAll<HTMLElement>('[data-minutes]')) {
+    button.addEventListener('click', () => {
+      const minutes = Number(button.dataset.minutes);
+      field('hours').value = String(Math.floor(minutes / 60));
+      field('minutes').value = String(minutes % 60);
+      field('seconds').value = '0';
+      setup.requestSubmit();
+    });
+  }
+  pause.addEventListener('click', () => {
+    if (ringing) {
+      silence();
+      pause.textContent = 'Start again';
+    } else if (!done.hidden) go(length);
+    else if (endsAt === null) go(left);
+    else {
+      draw();
+      if (endsAt === null) return;
+      endsAt = null;
+      clearInterval(timer);
+      awake.off();
+      pause.textContent = 'Go on';
+    }
+  });
+  find('[data-again]', root).addEventListener('click', () => go(length));
+  find('[data-close]', root).addEventListener('click', () => {
+    silence();
+    clearInterval(timer);
+    endsAt = null;
+    awake.off();
+    document.title = title;
+    running.hidden = true;
+    setup.hidden = false;
+    field('minutes').focus();
+  });
+</script>
+
+<style>
+  .centred {
+    justify-content: center;
+  }
+
+  .centre {
+    text-align: center;
+  }
+
+  .time-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 120px));
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .time-fields .input {
+    font-size: 1.5rem;
+    text-align: center;
+  }
+</style>

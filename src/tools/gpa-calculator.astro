@@ -1,0 +1,145 @@
+---
+import { gradeScales } from '@/lib/calc/grades';
+---
+
+<form class="stack" id="gpa-calculator">
+  <div class="fields">
+    <div class="field">
+      <label for="gp-scale">Grading scale</label>
+      <select id="gp-scale" class="select">
+        {Object.entries(gradeScales).map(([id, scale]) => <option value={id}>{scale.name}</option>)}
+        <option value="own">I type the points myself (also for CGPA)</option>
+      </select>
+    </div>
+  </div>
+  <p class="field-help" data-help></p>
+  <div class="rows" data-rows></div>
+  <div class="actions">
+    <button type="button" class="btn" data-add>Add a row</button>
+    <button type="button" class="btn btn-quiet" data-reset>Start over</button>
+  </div>
+  <div class="answer" role="status">
+    <p class="answer-main" data-answer></p>
+    <p data-working></p>
+  </div>
+</form>
+
+<script>
+  import { el, find, iconButton } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { gradeAverage, gradeScales, type GradeRow } from '@/lib/calc/grades';
+  import { formatNumber, readNumber } from '@/lib/calc/numbers';
+
+  const form = find<HTMLFormElement>('#gpa-calculator');
+  const scale = find<HTMLSelectElement>('#gp-scale');
+  const rows = find('[data-rows]', form);
+  let serial = 0;
+
+  const help: Record<string, string> = {
+    ssc: 'Enter 1 as the credits of every subject. The fourth subject follows its own rule, which this page does not apply.',
+    own: 'For a CGPA, make one row for each semester: its GPA as the points, and the credits of that semester.',
+  };
+
+  function gradeField(id: number): HTMLElement {
+    const label = `Grade in row ${id}`;
+    const chosen = gradeScales[scale.value];
+    if (!chosen) return el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-points': true, 'aria-label': `Points in row ${id}`, placeholder: 'Points' });
+    return el(
+      'select',
+      { class: 'select', 'data-points': true, 'aria-label': label },
+      el('option', { value: '' }, 'Grade'),
+      ...chosen.grades.map(([name, points]) => el('option', { value: points }, `${name} (${points.toFixed(2)})`)),
+    );
+  }
+
+  function addRow() {
+    serial += 1;
+    const id = serial;
+    const row = el(
+      'div',
+      { class: 'row', role: 'group', 'aria-label': `Row ${id}` },
+      el('input', { class: 'input name', type: 'text', autocomplete: 'off', 'aria-label': `Name of row ${id}, optional`, placeholder: `Course ${id}` }),
+      gradeField(id),
+      el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-credits': true, 'aria-label': `Credits in row ${id}`, placeholder: 'Credits', value: scale.value === 'ssc' ? '1' : '3' }),
+      iconButton('close', `Remove row ${id}`, () => {
+        row.remove();
+        update();
+        find('[data-add]', form).focus();
+      }),
+    );
+    rows.append(row);
+  }
+
+  function update() {
+    find('[data-help]', form).textContent = help[scale.value] ?? 'Choose the grade of each course and enter its credits.';
+    const best = gradeScales[scale.value]?.best ?? 100;
+    const list: GradeRow[] = [];
+    let wrong = false;
+    for (const row of rows.children) {
+      const points = row.querySelector<HTMLInputElement | HTMLSelectElement>('[data-points]')!;
+      const credits = row.querySelector<HTMLInputElement>('[data-credits]')!;
+      if (!points.value.trim()) continue;
+      const value = readNumber(points.value);
+      const weight = readNumber(credits.value);
+      const badPoints = value === null || value < 0 || value > best;
+      const badCredits = weight === null || weight < 0;
+      points.setAttribute('aria-invalid', String(badPoints));
+      credits.setAttribute('aria-invalid', String(badCredits));
+      if (badPoints || badCredits) wrong = true;
+      else list.push({ points: value, credits: weight });
+    }
+    const result = gradeAverage(list);
+    const answer = find('[data-answer]', form);
+    const working = find('[data-working]', form);
+    if (wrong || !result) {
+      answer.textContent = '–';
+      working.textContent = wrong ? 'Check the fields with a red border.' : 'Enter at least one grade with its credits.';
+      return;
+    }
+    // Grade averages are normally cut after two decimals on the transcript, so more are shown below.
+    answer.textContent = result.average.toFixed(2);
+    working.textContent = `${formatNumber(result.points)} points ÷ ${formatNumber(result.credits)} credits = ${formatNumber(result.average, 6)}`;
+  }
+
+  function reset(count = 4) {
+    serial = 0;
+    rows.replaceChildren();
+    for (let index = 0; index < count; index += 1) addRow();
+    update();
+  }
+
+  scale.addEventListener('change', () => reset(Math.max(1, rows.children.length)));
+  find('[data-reset]', form).addEventListener('click', () => reset());
+  find('[data-add]', form).addEventListener('click', () => {
+    addRow();
+    rows.lastElementChild!.querySelector('input')!.focus();
+    update();
+  });
+  reset();
+  live(form, update);
+</script>
+
+<style>
+  .rows {
+    display: grid;
+    gap: 10px;
+  }
+
+  .rows :global(.row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr) 44px;
+    gap: 8px;
+  }
+
+  @media (max-width: 560px) {
+    .rows :global(.row) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 44px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .rows :global(.name) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

@@ -93,4 +93,16 @@ export async function runTool(page: Page): Promise<void> {
   await expect(page.locator('[data-result]')).toBeVisible({ timeout: 45_000 });
 }
 
+/** Fails when part of a control is cut off by the panel around it. */
+export async function expectNotClipped(page: Page, inner: string, outer: string): Promise<void> {
+  const clipped = await page.locator(inner).evaluateAll((nodes, selector) => {
+    return nodes.filter((node) => {
+      const box = node.getBoundingClientRect();
+      const frame = node.closest(selector)!.getBoundingClientRect();
+      return box.width === 0 || box.left < frame.left - 1 || box.right > frame.right + 1;
+    }).length;
+  }, outer);
+  expect(clipped, `${inner} cut off by ${outer}`).toBe(0);
+}
+
 export const firstDownload = (page: Page) => page.locator('[data-download]').first();

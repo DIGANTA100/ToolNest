@@ -1,7 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
-import { addFiles, download, expect, firstDownload, makeImage, makePdf, openTool, runTool, test } from './helpers';
+import { addFiles, download, expect, expectNotClipped, firstDownload, makeImage, makePdf, openTool, runTool, test } from './helpers';
 
 const zipButton = '[data-download-zip]';
 
@@ -57,6 +57,8 @@ test('Organize PDF moves, copies and deletes pages', async ({ page }) => {
   [101, 102, 103].forEach((width) => source.addPage([width, 200]));
   await addFiles(page, { name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await source.save()) });
   await expect(page.locator('.page-card')).toHaveCount(3);
+  await expect(page.locator('.page-card canvas')).toHaveCount(3);
+  await expectNotClipped(page, '.page-card canvas, .page-card button', '.page-card');
   await page.getByRole('button', { name: 'Move page 3 back' }).click();
   await page.getByRole('button', { name: 'Duplicate page 1' }).click();
   await page.getByRole('button', { name: 'Delete page 2' }).click();

@@ -106,6 +106,10 @@ input[type='file']:focus-visible + .btn {
   color: var(--muted);
 }
 
+.file-lead:empty {
+  margin-right: -10px;
+}
+
 .is-sortable .file-lead {
   cursor: grab;
   touch-action: none;
@@ -188,6 +192,7 @@ progress::-moz-progress-bar {
 /* Results */
 .result {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 18px;
   border-radius: var(--radius);
@@ -205,6 +210,7 @@ progress::-moz-progress-bar {
 
 .result-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   max-height: 460px;
   margin: 0;
@@ -231,15 +237,23 @@ progress::-moz-progress-bar {
 /* Page thumbnails */
 .page-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+@media (max-width: 480px) {
+  .page-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
 .page-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   align-content: start;
   padding: 8px;
@@ -255,9 +269,11 @@ progress::-moz-progress-bar {
 }
 
 .page-preview {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 168px;
+  padding: 1px;
   overflow: hidden;
   border-radius: 4px;
 }
@@ -267,8 +283,10 @@ progress::-moz-progress-bar {
 }
 
 .page-preview canvas {
+  min-width: 0;
   max-width: 100%;
   max-height: 100%;
+  object-fit: contain;
   background: #fff;
   box-shadow: 0 0 0 1px var(--line);
   transition: transform 0.15s;
@@ -286,8 +304,9 @@ progress::-moz-progress-bar {
 }
 
 .page-tools .icon-btn {
-  width: 28px;
-  height: 38px;
+  flex: 0 1 40px;
+  min-width: 0;
+  height: 40px;
 }
 
 /* Answers and figures */

@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
-import { addFiles, download, expect, firstDownload, makeImage, openTool, runTool, test } from './helpers';
+import { addFiles, download, expect, expectNotClipped, firstDownload, makeImage, openTool, runTool, test } from './helpers';
 
 test.beforeEach(({ page }) => openTool(page, '/image/compress-image/'));
 
@@ -44,6 +44,7 @@ test('applies the rotation saved by the camera', async ({ page }) => {
 test('gives a ZIP for several pictures', async ({ page }) => {
   await addFiles(page, [await makeImage('a.jpg', 500, 400), await makeImage('a.jpg', 600, 400)]);
   await runTool(page);
+  await expectNotClipped(page, '[data-download]', '.result-list');
   const zip = await download(page, page.locator('[data-download-zip]'));
   expect(Object.keys(unzipSync(new Uint8Array(zip.bytes)))).toEqual(['a-compressed.jpg', 'a-compressed (2).jpg']);
 });

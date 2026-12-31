@@ -228,7 +228,6 @@ const registry: Tool[] = [
     keywords: ['percent', 'increase', 'decrease', 'discount', 'marks', 'change', 'vat'],
     icon: 'Percent',
     status: 'live',
-    popular: true,
     related: ['unit-converter', 'age-calculator', 'date-difference'],
   },
   {

@@ -71,7 +71,7 @@ export const categories: Category[] = [
     short: 'Utility',
     title: 'Free everyday utilities',
     description:
-      'Small helpers for daily jobs, such as making a QR code for a link, a contact or a Wi-Fi network.',
+      'Small helpers for daily jobs: make and scan QR codes and barcodes, time things, compare time zones, pick at random and test your typing.',
   },
   {
     id: 'media',

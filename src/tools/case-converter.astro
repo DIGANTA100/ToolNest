@@ -1,0 +1,56 @@
+---
+import { caseStyles } from '@/lib/text/case';
+---
+
+<div class="stack" id="case-converter">
+  <div class="field">
+    <label for="cc-text">Your text</label>
+    <textarea id="cc-text" class="textarea" placeholder="Type or paste your text here" spellcheck="false"></textarea>
+  </div>
+  <div class="actions" role="group" aria-label="Change the text to">
+    {Object.entries(caseStyles).map(([id, { label }]) => <button type="button" class="btn btn-small" data-style={id}>{label}</button>)}
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-copy="#cc-text">Copy text</button>
+    <button type="button" class="btn" data-undo disabled>Undo</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+</div>
+
+<script>
+  import { find, toast, wireCopyButtons } from '@/client/dom';
+  import { caseStyles, type CaseStyle } from '@/lib/text/case';
+
+  const root = find('#case-converter');
+  const input = find<HTMLTextAreaElement>('#cc-text');
+  const undo = find<HTMLButtonElement>('[data-undo]', root);
+  const history: string[] = [];
+
+  function change(next: string) {
+    if (next === input.value) return;
+    history.push(input.value);
+    if (history.length > 30) history.shift();
+    input.value = next;
+    undo.disabled = false;
+  }
+
+  for (const button of root.querySelectorAll<HTMLElement>('[data-style]')) {
+    button.addEventListener('click', () => {
+      if (!input.value.trim()) {
+        toast('Type or paste some text first');
+        input.focus();
+        return;
+      }
+      change(caseStyles[button.dataset.style as CaseStyle].convert(input.value));
+    });
+  }
+  undo.addEventListener('click', () => {
+    input.value = history.pop() ?? input.value;
+    undo.disabled = history.length === 0;
+  });
+  find('[data-clear]', root).addEventListener('click', () => {
+    change('');
+    input.focus();
+  });
+  wireCopyButtons(root);
+</script>

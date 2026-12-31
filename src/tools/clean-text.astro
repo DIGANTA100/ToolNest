@@ -1,0 +1,68 @@
+<form class="stack" id="clean-text">
+  <div class="field">
+    <label for="ct-input">Your lines</label>
+    <textarea id="ct-input" class="textarea" placeholder="Paste a list or text here" spellcheck="false"></textarea>
+  </div>
+  <div class="fields">
+    <fieldset>
+      <legend>Clean up</legend>
+      <label class="check"><input type="checkbox" name="duplicates" checked /> Remove repeated lines</label>
+      <label class="check"><input type="checkbox" name="ignoreCase" /> Treat capital and small letters as the same</label>
+      <label class="check"><input type="checkbox" name="spaces" checked /> Remove extra spaces</label>
+      <label class="check"><input type="checkbox" name="empty" checked /> Remove empty lines</label>
+    </fieldset>
+    <div class="field">
+      <label for="ct-order">Order</label>
+      <select id="ct-order" name="order" class="select">
+        <option value="keep">Keep the order</option>
+        <option value="az">A to Z</option>
+        <option value="za">Z to A</option>
+        <option value="short">Shortest first</option>
+        <option value="reverse">Upside down</option>
+        <option value="shuffle">Mixed up</option>
+      </select>
+    </div>
+  </div>
+  <p class="message" role="status" data-summary hidden></p>
+  <div class="field">
+    <label for="ct-output">Result</label>
+    <textarea id="ct-output" class="textarea" readonly></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-copy="#ct-output">Copy result</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+</form>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { plural } from '@/lib/format';
+  import { cleanLines, type CleanOptions } from '@/lib/text/lines';
+
+  const form = find<HTMLFormElement>('#clean-text');
+  const input = find<HTMLTextAreaElement>('#ct-input');
+  const summary = find('[data-summary]', form);
+
+  const update = () => {
+    const data = new FormData(form);
+    const result = cleanLines(input.value, {
+      spaces: data.has('spaces'),
+      empty: data.has('empty'),
+      duplicates: data.has('duplicates'),
+      ignoreCase: data.has('ignoreCase'),
+      order: data.get('order') as CleanOptions['order'],
+    });
+    find<HTMLTextAreaElement>('#ct-output').value = result.text;
+    summary.hidden = result.before === 0;
+    const repeats = result.duplicates > 0 ? ` ${plural(result.duplicates, 'repeated line')} removed.` : '';
+    summary.textContent = `${plural(result.before, 'line')} before, ${result.after.toLocaleString('en')} after.${repeats}`;
+  };
+  live(form, update);
+  find('[data-clear]', form).addEventListener('click', () => {
+    input.value = '';
+    update();
+    input.focus();
+  });
+  wireCopyButtons(form);
+</script>

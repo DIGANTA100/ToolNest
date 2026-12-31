@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config';
 
-const site = process.env.SITE_URL ?? 'https://toolnest.workers.dev';
+const site = process.env.SITE_URL ?? 'https://toolnest.drama-reels-site.workers.dev';
 
 export default defineConfig({
   site,

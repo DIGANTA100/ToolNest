@@ -1,0 +1,78 @@
+<form class="stack" id="date-difference" novalidate>
+  <div class="fields">
+    <div class="field">
+      <label for="dd-start">Start date</label>
+      <input id="dd-start" type="date" class="input" min="1000-01-01" max="9999-12-31" />
+    </div>
+    <div class="field">
+      <label for="dd-end">End date</label>
+      <input id="dd-end" type="date" class="input" min="1000-01-01" max="9999-12-31" />
+    </div>
+    <div class="field">
+      <label for="dd-weekend">Weekend</label>
+      <select id="dd-weekend" name="weekend" class="select">
+        <option value="5,6">Friday and Saturday</option>
+        <option value="0,6" selected>Saturday and Sunday</option>
+        <option value="5">Friday only</option>
+        <option value="0">Sunday only</option>
+      </select>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" name="include" /> Count the end date too</label>
+  <div class="stack" data-output hidden>
+    <div class="answer" role="status">
+      <p class="answer-main" data-days></p>
+      <p data-parts></p>
+    </div>
+    <dl class="stats">
+      <div><dt>Weeks and days</dt><dd data-weeks></dd></div>
+      <div><dt>Working days</dt><dd data-working></dd></div>
+      <div><dt>Weekend days</dt><dd data-off></dd></div>
+      <div><dt>Hours</dt><dd data-hours></dd></div>
+    </dl>
+    <p class="muted" data-names></p>
+  </div>
+</form>
+
+<script>
+  import { find } from '@/client/dom';
+  import { between, dayNumber, parseDay, today, toText, weekdayName, workingDays } from '@/lib/calc/dates';
+  import { plural } from '@/lib/format';
+
+  const form = find<HTMLFormElement>('#date-difference');
+  const startInput = find<HTMLInputElement>('#dd-start');
+  const endInput = find<HTMLInputElement>('#dd-end');
+  startInput.value = toText(today());
+
+  function update() {
+    const first = parseDay(startInput.value);
+    const second = parseDay(endInput.value);
+    find('[data-output]', form).hidden = !first || !second;
+    if (!first || !second) return;
+
+    // Dates typed the wrong way round still have a useful answer.
+    const swapped = dayNumber(first) > dayNumber(second);
+    const [start, end] = swapped ? [second, first] : [first, second];
+    const options = new FormData(form);
+    const include = options.has('include');
+    const weekend = String(options.get('weekend')).split(',').map(Number);
+    const days = dayNumber(end) - dayNumber(start) + (include ? 1 : 0);
+    const working = workingDays(start, end, weekend, include);
+    const parts = between(start, end);
+
+    find('[data-days]', form).textContent = plural(days, 'day');
+    find('[data-parts]', form).textContent =
+      `${plural(parts.years, 'year')}, ${plural(parts.months, 'month')} and ${plural(parts.days, 'day')}` +
+      (include ? ', plus the end date' : '');
+    find('[data-weeks]', form).textContent = `${Math.floor(days / 7).toLocaleString('en')} w ${days % 7} d`;
+    find('[data-working]', form).textContent = working.toLocaleString('en');
+    find('[data-off]', form).textContent = (days - working).toLocaleString('en');
+    find('[data-hours]', form).textContent = (days * 24).toLocaleString('en');
+    find('[data-names]', form).textContent =
+      `From ${weekdayName(start)} to ${weekdayName(end)}.${swapped ? ' The start date is the later one, so the two were swapped.' : ''}`;
+  }
+
+  form.addEventListener('input', update);
+  form.addEventListener('submit', (event) => event.preventDefault());
+  update();
+</script>

@@ -1,0 +1,51 @@
+<form class="stack" id="uuid-generator">
+  <fieldset>
+    <legend>Kind</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="version" value="4" checked /><span>Version 4<small>Fully random</small></span></label>
+      <label class="choice"><input type="radio" name="version" value="7" /><span>Version 7<small>Sorts by time of creation</small></span></label>
+    </div>
+  </fieldset>
+  <div class="fields">
+    <div class="field">
+      <label for="uu-count">How many</label>
+      <input id="uu-count" name="count" class="input" type="number" inputmode="numeric" min="1" max="1000" value="5" />
+    </div>
+    <div>
+      <label class="check"><input type="checkbox" name="upper" /> Capital letters</label>
+      <label class="check"><input type="checkbox" name="plain" /> Without hyphens</label>
+    </div>
+  </div>
+  <pre class="code-output" id="uu-output" tabindex="0" aria-label="UUIDs"></pre>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-copy="#uu-output">Copy all</button>
+    <button type="submit" class="btn">Make new ones</button>
+  </div>
+</form>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { makeUuid } from '@/lib/dev/ids';
+
+  const form = find<HTMLFormElement>('#uuid-generator');
+  const output = find('#uu-output');
+
+  function update() {
+    const options = new FormData(form);
+    const count = Math.min(1000, Math.max(1, Math.floor(Number(options.get('count')) || 1)));
+    const version = options.get('version') === '7' ? 7 : 4;
+    const list = Array.from({ length: count }, () => {
+      let id = makeUuid(version);
+      if (options.has('plain')) id = id.replaceAll('-', '');
+      return options.has('upper') ? id.toUpperCase() : id;
+    });
+    // Several version 7 values made in the same millisecond are put in order.
+    if (version === 7) list.sort();
+    output.textContent = list.join('\n');
+  }
+
+  live(form, update);
+  form.addEventListener('submit', update);
+  wireCopyButtons(form);
+</script>

@@ -10,10 +10,11 @@
     "assets": "node scripts/copy-assets.mjs",
     "dev": "npm run assets && astro dev",
     "build": "npm run assets && astro build",
-    "preview": "astro preview",
+    "preview": "wrangler dev",
     "check": "astro check",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "og": "node scripts/make-og-images.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@axe-core/playwright": "4.14.1",
     "@lucide/astro": "1.97.0",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",

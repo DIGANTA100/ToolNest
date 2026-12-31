@@ -1,0 +1,107 @@
+<div class="stack" id="timestamp-converter">
+  <div class="answer">
+    <p class="muted">Time now</p>
+    <p class="answer-main" id="ts-now"></p>
+  </div>
+  <form class="stack" data-to-date>
+    <div class="fields">
+      <div class="field">
+        <label for="ts-input">Timestamp</label>
+        <input id="ts-input" class="input" type="text" inputmode="numeric" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="ts-unit">Unit</label>
+        <select id="ts-unit" class="select">
+          <option value="">Find out for me</option>
+          <option value="seconds">Seconds</option>
+          <option value="milliseconds">Milliseconds</option>
+          <option value="microseconds">Microseconds</option>
+          <option value="nanoseconds">Nanoseconds</option>
+        </select>
+      </div>
+    </div>
+    <p class="message message-error" role="alert" data-error hidden></p>
+    <div class="value-list" data-result>
+      {
+        [['local', 'Your time'], ['utc', 'UTC'], ['iso', 'ISO 8601'], ['relative', 'From now'], ['read', 'Read as']].map(([id, label]) => (
+          <div>
+            <span class="value-name">{label}</span>
+            <strong id={`ts-${id}`} />
+            {id !== 'read' && <button type="button" class="btn btn-small" data-copy={`#ts-${id}`} aria-label={`Copy ${label}`}>Copy</button>}
+          </div>
+        ))
+      }
+    </div>
+  </form>
+  <form class="stack" data-to-stamp>
+    <h2>Date to timestamp</h2>
+    <div class="fields">
+      <div class="field">
+        <label for="ts-date">Date and time</label>
+        <input id="ts-date" class="input" type="datetime-local" step="1" />
+      </div>
+      <div class="field">
+        <label for="ts-zone">This is in</label>
+        <select id="ts-zone" class="select"><option value="local">Your time zone</option><option value="utc">UTC</option></select>
+      </div>
+    </div>
+    <div class="value-list">
+      <div><span class="value-name">Seconds</span><strong id="ts-seconds"></strong><button type="button" class="btn btn-small" data-copy="#ts-seconds" aria-label="Copy seconds">Copy</button></div>
+      <div><span class="value-name">Milliseconds</span><strong id="ts-millis"></strong><button type="button" class="btn btn-small" data-copy="#ts-millis" aria-label="Copy milliseconds">Copy</button></div>
+    </div>
+  </form>
+</div>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { readTimestamp, relativeTime, type TimestampUnit } from '@/lib/dev/time';
+
+  const root = find('#timestamp-converter');
+  const input = find<HTMLInputElement>('#ts-input');
+  const dateInput = find<HTMLInputElement>('#ts-date');
+  const set = (id: string, text: string) => (find(`#ts-${id}`).textContent = text);
+  const long = { dateStyle: 'full', timeStyle: 'long' } as const;
+
+  const tick = () => set('now', String(Math.floor(Date.now() / 1000)));
+  tick();
+  setInterval(tick, 1000);
+
+  const now = new Date();
+  input.value = String(Math.floor(now.getTime() / 1000));
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  dateInput.value = local.toISOString().slice(0, 19);
+
+  live(find('[data-to-date]', root), () => {
+    const unit = (find<HTMLSelectElement>('#ts-unit').value || undefined) as TimestampUnit | undefined;
+    const read = readTimestamp(input.value, unit);
+    const error = find('[data-error]', root);
+    find('[data-result]', root).hidden = !read;
+    error.hidden = !!read || !input.value.trim();
+    error.textContent = 'This is not a timestamp that can be shown as a date. Use digits only, for example 1700000000.';
+    if (!read) return;
+    set('local', read.date.toLocaleString('en-GB', long));
+    set('utc', read.date.toLocaleString('en-GB', { ...long, timeZone: 'UTC' }));
+    set('iso', read.date.toISOString());
+    set('relative', relativeTime(read.date));
+    set('read', read.unit);
+  });
+
+  live(find('[data-to-stamp]', root), () => {
+    const utc = find<HTMLSelectElement>('#ts-zone').value === 'utc';
+    const time = dateInput.value ? new Date(`${dateInput.value}${utc ? 'Z' : ''}`).getTime() : NaN;
+    set('seconds', Number.isNaN(time) ? '–' : String(Math.floor(time / 1000)));
+    set('millis', Number.isNaN(time) ? '–' : String(time));
+  });
+  wireCopyButtons(root);
+</script>
+
+<style>
+  h2 {
+    font-size: 1.2rem;
+  }
+
+  .answer-main {
+    font-variant-numeric: tabular-nums;
+  }
+</style>

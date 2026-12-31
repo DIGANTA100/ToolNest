@@ -1,0 +1,62 @@
+---
+/**
+ * Markup shared by every tool that works on files: picker, file list,
+ * options, progress, error and result. The behaviour is in
+ * src/client/file-tool.ts. Put the tool's options in the default slot and
+ * anything that shows the file itself in the "stage" slot.
+ */
+interface Props {
+  id: string;
+  /** Value of the file input's accept attribute. */
+  accept: string;
+  /** What to pick, for example "PDF files". */
+  subject: string;
+  action: string;
+  multiple?: boolean;
+  sortable?: boolean;
+}
+
+const { id, accept, subject, action, multiple = false, sortable = false } = Astro.props;
+---
+
+<div class="file-tool stack" {id}>
+  <div class="dropzone" data-dropzone>
+    <svg class="nest" viewBox="0 0 84 70" fill="none" stroke-linecap="round" aria-hidden="true">
+      <path
+        class="egg"
+        d="M42 4c10.500 0 18 14 18 25s-7.500 17-18 17-18-6-18-17S31.500 4 42 4Z"
+        fill="var(--accent-soft)"
+        stroke="var(--accent)"
+        stroke-width="3"></path>
+      <path d="M7 34c3 19 16 32 35 32s32-13 35-32" stroke="var(--accent)" stroke-width="5"></path>
+      <path d="M15 37c5 12 14 18.500 27 18.500S64 49 69 37" stroke="var(--yolk)" stroke-width="4"></path>
+    </svg>
+    <input type="file" class="visually-hidden" id={`${id}-input`} {accept} {multiple} />
+    <label class="btn btn-primary" for={`${id}-input`}>Choose {subject}</label>
+    <p class="muted">You can also drop or paste {multiple ? 'them' : 'it'} here.</p>
+  </div>
+
+  <div class="stack" data-work hidden>
+    <ul class:list={['file-list', { 'is-sortable': sortable }]} data-file-list></ul>
+    <p class="message message-warn" data-notice hidden></p>
+    <slot name="stage" />
+    <form class="stack" data-form novalidate>
+      <slot />
+      <div class="actions">
+        <button type="submit" class="btn btn-primary" data-run>{action}</button>
+        <button type="button" class="btn" data-add>{multiple ? 'Add more' : 'Choose another file'}</button>
+        <button type="button" class="btn btn-quiet" data-reset>Start over</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="progress" data-progress hidden>
+    <progress max="1" aria-label="Progress"></progress>
+    <div class="progress-row">
+      <span data-progress-label role="status"></span>
+      <button type="button" class="btn btn-small" data-cancel>Cancel</button>
+    </div>
+  </div>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <section class="result" tabindex="-1" aria-label="Result" data-result hidden></section>
+</div>

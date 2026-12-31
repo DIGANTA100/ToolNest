@@ -38,10 +38,11 @@ const page = ({ icon, tone, name, description }) => `<!doctype html><style>${sty
   <div class="main">${icon ? `<div class="icon" style="color:${colour(tone)}">${icon}</div>` : ''}<div><h1>${name}</h1><p>${description}</p></div></div>
   <div class="foot">Free. No sign-up. Your files stay on your device.</div>`;
 
+const only = process.argv.slice(2);
 const all = [
   ['default', { name: 'Free online tools', description: 'For PDFs, photos, text and everyday sums.' }],
   ...tools,
-];
+].filter(([id]) => only.length === 0 || only.includes(id));
 
 await mkdir('public/og', { recursive: true });
 const browser = await chromium.launch();

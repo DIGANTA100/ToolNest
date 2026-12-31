@@ -1,0 +1,88 @@
+<form class="stack" id="color-converter">
+  <div class="colour-row">
+    <div class="field">
+      <label for="cc-picker">Pick</label>
+      <input id="cc-picker" type="color" value="#0a6871" />
+    </div>
+    <div class="field">
+      <label for="cc-input">Or type a colour</label>
+      <input id="cc-input" class="input" type="text" value="#0a6871" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cc-help" />
+    </div>
+  </div>
+  <p class="field-help" id="cc-help">Examples: #0a6871, rgb(10 104 113), hsl(185 84% 24%) or teal.</p>
+  <p class="message message-error" role="alert" data-error hidden>This is not a colour this page can read. Check it against the examples above.</p>
+  <div class="stack" data-result>
+    <div class="swatch" aria-hidden="true"><span data-white>White text</span><span data-black>Black text</span></div>
+    <div class="value-list" data-values></div>
+    <dl class="stats">
+      <div><dt>Contrast with white</dt><dd data-on-white></dd></div>
+      <div><dt>Contrast with black</dt><dd data-on-black></dd></div>
+    </dl>
+    <p class="field-help">For normal text, aim for 4.5 or more. Large headings need at least 3.</p>
+  </div>
+</form>
+
+<script>
+  import { copyText, el, find } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { contrast, describeColor, parseColor, toHex } from '@/lib/color';
+
+  const form = find<HTMLFormElement>('#color-converter');
+  const picker = find<HTMLInputElement>('#cc-picker');
+  const input = find<HTMLInputElement>('#cc-input');
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  const black = { r: 0, g: 0, b: 0, a: 1 };
+
+  // This runs before the form's own handler because it is on the input itself.
+  picker.addEventListener('input', () => (input.value = picker.value));
+
+  live(form, () => {
+    const colour = parseColor(input.value);
+    find('[data-error]', form).hidden = !!colour || !input.value.trim();
+    find('[data-result]', form).hidden = !colour;
+    if (!colour) return;
+    picker.value = toHex({ ...colour, a: 1 });
+    find('.swatch', form).style.background = toHex(colour);
+    const show = (selector: string, value: number) => (find(selector, form).textContent = `${(Math.floor(value * 100) / 100).toFixed(2)} : 1`);
+    show('[data-on-white]', contrast(colour, white));
+    show('[data-on-black]', contrast(colour, black));
+    find('[data-values]', form).replaceChildren(
+      ...describeColor(colour).map(([name, value]) =>
+        el(
+          'div',
+          {},
+          el('span', { class: 'value-name' }, name),
+          el('strong', {}, value),
+          el('button', { type: 'button', class: 'btn btn-small', 'aria-label': `Copy ${name}`, click: () => void copyText(value) }, 'Copy'),
+        ),
+      ),
+    );
+  });
+</script>
+
+<style>
+  .colour-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .swatch {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    height: 110px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+
+  .swatch [data-white] {
+    color: #fff;
+  }
+
+  .swatch [data-black] {
+    color: #000;
+  }
+</style>

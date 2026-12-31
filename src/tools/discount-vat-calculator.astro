@@ -1,0 +1,63 @@
+<form class="stack" id="discount-vat-calculator">
+  <div class="fields">
+    <div class="field"><label for="dv-price">Price</label><input id="dv-price" class="input" type="text" inputmode="decimal" value="1,000" autocomplete="off" /></div>
+    <div class="field"><label for="dv-discount">Discount (%)</label><input id="dv-discount" class="input" type="text" inputmode="decimal" value="10" autocomplete="off" /></div>
+    <div class="field"><label for="dv-vat">VAT or sales tax (%)</label><input id="dv-vat" class="input" type="text" inputmode="decimal" value="15" autocomplete="off" /></div>
+  </div>
+  <fieldset>
+    <legend>The price above</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="included" value="no" checked /><span>Is without VAT<small>VAT is added</small></span></label>
+      <label class="choice"><input type="radio" name="included" value="yes" /><span>Already includes VAT<small>VAT is taken out</small></span></label>
+    </div>
+  </fieldset>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="stack" data-result>
+    <div class="answer" role="status">
+      <p class="muted">To pay</p>
+      <p class="answer-main" data-total></p>
+      <p data-working></p>
+    </div>
+    <dl class="stats">
+      <div><dt>You save</dt><dd data-saved></dd></div>
+      <div><dt>Price without VAT</dt><dd data-net></dd></div>
+      <div><dt>VAT</dt><dd data-vat></dd></div>
+    </dl>
+  </div>
+</form>
+
+<script>
+  import { find } from '@/client/dom';
+  import { live } from '@/client/status';
+  import { money, price } from '@/lib/calc/money';
+  import { formatNumber, readNumber } from '@/lib/calc/numbers';
+
+  const form = find<HTMLFormElement>('#discount-vat-calculator');
+  const read = (id: string) => {
+    const text = find<HTMLInputElement>(`#dv-${id}`).value;
+    return id !== 'price' && !text.trim() ? 0 : readNumber(text);
+  };
+  const set = (name: string, text: string) => (find(`[data-${name}]`, form).textContent = text);
+
+  live(form, () => {
+    const amount = read('price');
+    const discount = read('discount');
+    const vat = read('vat');
+    const included = new FormData(form).get('included') === 'yes';
+    let message = '';
+    if (amount === null || amount < 0) message = 'Enter the price as a number.';
+    else if (discount === null || discount < 0 || discount > 100) message = 'Enter a discount from 0 to 100.';
+    else if (vat === null || vat < 0 || vat > 1000) message = 'Enter the VAT rate as a number from 0 to 1,000.';
+    find('[data-error]', form).hidden = !message;
+    set('error', message);
+    find('[data-result]', form).hidden = !!message;
+    if (message) return;
+    const result = price(amount!, discount!, vat!, included);
+    set('total', money(result.total));
+    set('saved', money(result.discount));
+    set('net', money(result.beforeVat));
+    set('vat', money(result.vat));
+    const start = `${money(amount!)} − ${formatNumber(discount!)}% = ${money(result.afterDiscount)}`;
+    set('working', included ? `${start}, of which ${money(result.vat)} is VAT` : `${start}, plus ${money(result.vat)} VAT`);
+  });
+</script>

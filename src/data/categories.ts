@@ -40,7 +40,7 @@ export const categories: Category[] = [
     short: 'Text',
     title: 'Free text tools for writing and editing',
     description:
-      'Count words, change letter case and compare two versions of a text. Works with English, Bangla and other languages.',
+      'Count words, change letter case, clean up lists and compare two versions of a text. Works with English, Bangla and other languages.',
   },
   {
     id: 'data',
@@ -55,15 +55,15 @@ export const categories: Category[] = [
     short: 'Calculators',
     title: 'Free online calculators with formulas',
     description:
-      'Work out ages, dates, percentages and unit conversions. Every page shows the formula behind the answer.',
+      'Work out loans, grades, ages, dates, percentages, taxes and unit conversions. Most pages also show the formula behind the answer.',
   },
   {
     id: 'developer',
     name: 'Developer tools',
     short: 'Developer',
-    title: 'Free developer tools for JSON and passwords',
+    title: 'Free developer tools for code, data and security',
     description:
-      'Format and check JSON, and create strong random passwords. Whatever you type stays in the page.',
+      'Format JSON, test patterns, make hashes, UUIDs and passwords, and convert encodings, times and colours. Whatever you type stays in the page.',
   },
   {
     id: 'utility',

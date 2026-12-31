@@ -1,0 +1,124 @@
+---
+import FileTool from '@/components/FileTool.astro';
+
+const presets = [
+  ['', 'Choose a common size'],
+  ['1920x1080', 'Full HD screen, 1920 × 1080'],
+  ['1280x720', 'HD video cover, 1280 × 720'],
+  ['1080x1080', 'Square post, 1080 × 1080'],
+  ['1080x1920', 'Story, 1080 × 1920'],
+  ['1200x630', 'Link preview, 1200 × 630'],
+  ['800x800', 'Small enough for email, 800 × 800'],
+  ['300x300', 'Profile picture, 300 × 300'],
+];
+---
+
+<FileTool id="resize-image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="pictures" action="Resize" multiple>
+  <fieldset>
+    <legend>Resize by</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="pixels" checked /><span>Pixels</span></label>
+      <label class="choice"><input type="radio" name="mode" value="percent" /><span>Percent</span></label>
+    </div>
+  </fieldset>
+  <div class="stack" data-mode="pixels">
+    <div class="fields">
+      <div class="field">
+        <label for="rs-width">Width in pixels</label>
+        <input id="rs-width" name="width" class="input" type="number" inputmode="numeric" min="1" max="12000" />
+      </div>
+      <div class="field">
+        <label for="rs-height">Height in pixels</label>
+        <input id="rs-height" name="height" class="input" type="number" inputmode="numeric" min="1" max="12000" />
+      </div>
+      <div class="field">
+        <label for="rs-preset">Common sizes</label>
+        <select id="rs-preset" class="select">
+          {presets.map(([value, label]) => <option value={value}>{label}</option>)}
+        </select>
+      </div>
+    </div>
+    <div>
+      <label class="check"><input type="checkbox" name="ratio" checked /> Keep the shape of the picture</label>
+      <p class="field-help">While this is on, the picture is made to fit inside the width and height, so it is never stretched.</p>
+    </div>
+  </div>
+  <div class="field" data-mode="percent" hidden>
+    <label for="rs-percent">Percent of the current size</label>
+    <input id="rs-percent" name="percent" class="input" type="number" inputmode="numeric" min="1" max="500" value="50" />
+  </div>
+</FileTool>
+
+<script>
+  import { createFileTool, type FileItem } from '@/client/file-tool';
+  import { canSaveWebp, forEachImage, imageJob, typeOf } from '@/client/image-job';
+  import { find } from '@/client/dom';
+  import { baseName } from '@/lib/format';
+  import { decodeImage, extensions } from '@/lib/image/canvas';
+
+  const root = find('#resize-image');
+  const width = find<HTMLInputElement>('#rs-width');
+  const height = find<HTMLInputElement>('#rs-height');
+  const preset = find<HTMLSelectElement>('#rs-preset');
+  const sizes = new WeakMap<FileItem, { width: number; height: number }>();
+  let current: FileItem | undefined;
+
+  const { form } = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    thumbnails: true,
+    zipName: 'resized-images.zip',
+    async inspect(item) {
+      const image = await decodeImage(item.file);
+      const size = { width: image.width, height: image.height };
+      image.close();
+      sizes.set(item, size);
+      return `${size.width} × ${size.height} px`;
+    },
+    onChange([first]) {
+      if (first && first !== current) {
+        width.value = String(sizes.get(first)!.width);
+        height.value = String(sizes.get(first)!.height);
+        preset.value = '';
+      }
+      current = first;
+    },
+    async run({ items, options, signal, progress }) {
+      const request = {
+        mode: options.get('mode') as 'pixels' | 'percent',
+        width: Number(options.get('width')),
+        height: Number(options.get('height')),
+        percent: Number(options.get('percent')),
+        keepRatio: options.has('ratio'),
+      };
+      const files = await forEachImage(items, { signal, progress }, async (item) => {
+        const original = typeOf(item);
+        const type = original === 'image/webp' && !canSaveWebp() ? 'image/png' : original;
+        const result = await imageJob('resize', { file: item.file, request, type }, signal);
+        const larger = result.width > result.from.width;
+        return {
+          name: `${baseName(item.file.name)}-${result.width}x${result.height}.${extensions[type]}`,
+          blob: result.blob,
+          note: `${result.width} × ${result.height} px${larger ? ', larger than the original, so it may look soft' : ''}`,
+        };
+      });
+      return { files, title: files.length > 1 ? 'Your pictures are resized' : 'Your picture is resized' };
+    },
+  });
+
+  form.addEventListener('change', (event) => {
+    const mode = String(new FormData(form).get('mode'));
+    for (const part of form.querySelectorAll<HTMLElement>('[data-mode]')) part.hidden = part.dataset.mode !== mode;
+    if (event.target === preset && preset.value) [width.value, height.value] = preset.value.split('x');
+  });
+
+  /** With one picture, typing one side fills in the other. */
+  const follow = (from: HTMLInputElement, to: HTMLInputElement, factor: (size: { width: number; height: number }) => number) =>
+    from.addEventListener('input', () => {
+      preset.value = '';
+      if (!current || !new FormData(form).has('ratio')) return;
+      const value = Number(from.value);
+      to.value = value > 0 ? String(Math.max(1, Math.round(value * factor(sizes.get(current)!)))) : '';
+    });
+  follow(width, height, (size) => size.height / size.width);
+  follow(height, width, (size) => size.width / size.height);
+</script>

@@ -1,0 +1,57 @@
+---
+import Article from '@/layouts/Article.astro';
+import { site } from '@/data/site';
+---
+
+<Article
+  title="Privacy policy"
+  dated
+  description={`Your files are processed on your device and never reach ${site.name}. Read what is stored in your browser and what our hosting company sees.`}
+>
+  <p>
+    <strong>In short:</strong> your files are processed on your device and are never sent to us. We don’t ask for your name or
+    email, we don’t use analytics, and there are no ads on the site at the moment.
+  </p>
+
+  <h2>Files and text you use in the tools</h2>
+  <p>
+    The tools run inside your browser. Files you choose, text you type and results you create stay on your device. We don’t
+    receive them and have no way to see them. They are gone from the page’s memory when you close or reload it.
+  </p>
+
+  <h2>What is stored in your browser</h2>
+  <p>The site keeps two small notes in your browser’s local storage. They are not sent to us.</p>
+  <ul>
+    <li>
+      <strong>Recently opened tools,</strong> so the home page can show them again. This holds tool names only, never file names
+      or contents.
+    </li>
+    <li><strong>Your light or dark choice,</strong> if you use the theme button.</li>
+  </ul>
+  <p>You can delete both by clearing the site data in your browser settings.</p>
+
+  <h2>What our hosting company sees</h2>
+  <p>
+    The site is hosted by Cloudflare. Like every web host, Cloudflare receives technical details when your browser asks for a
+    page: your IP address, the page address, the time and your browser type. It uses them to deliver the site and protect it
+    from attacks. Cloudflare explains this in <a href="https://www.cloudflare.com/privacypolicy/">its privacy policy</a>.
+  </p>
+
+  <h2>Ads and analytics</h2>
+  <p>
+    There are none today. We plan to show ads later to pay for the site, and we may add privacy-friendly visitor counts. Both
+    would come from other companies, which could receive your IP address and use cookies. Before either is added, this page
+    will name the companies and explain your choices, and we will ask for consent where the law requires it.
+  </p>
+
+  <h2>Links to other sites</h2>
+  <p>Some pages link to other websites, such as GitHub. Their own privacy policies apply there.</p>
+
+  <h2>Children</h2>
+  <p>The site is for a general audience. We don’t knowingly collect personal information from anyone, including children.</p>
+
+  <h2>Changes and questions</h2>
+  <p>
+    If this policy changes, the date at the top changes too. For questions, see the <a href="/contact/">contact page</a>.
+  </p>
+</Article>

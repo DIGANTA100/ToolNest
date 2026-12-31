@@ -1,0 +1,42 @@
+---
+import Article from '@/layouts/Article.astro';
+import { site } from '@/data/site';
+---
+
+<Article
+  title="Cookie policy"
+  dated
+  description={`${site.name} sets no cookies of its own. See the two small notes it keeps in your browser, how to delete them, and what may change with ads.`}
+>
+  <p><strong>{site.name} doesn’t set any cookies of its own.</strong></p>
+
+  <h2>What we store instead</h2>
+  <p>Two small notes are kept in your browser’s local storage. Unlike cookies, they are not sent with each request.</p>
+  <table>
+    <thead>
+      <tr><th>Name</th><th>What it does</th><th>How long</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>toolnest:recent</code></td><td>Remembers the last six tools you opened</td><td>Until you delete it</td></tr>
+      <tr><td><code>toolnest:theme</code></td><td>Remembers your light or dark choice</td><td>Until you delete it</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Our hosting company</h2>
+  <p>
+    Cloudflare delivers this site. It may set a cookie that is needed for security if it has to check that a visitor is not a
+    robot. In normal use you should not see one.
+  </p>
+
+  <h2>Ads and analytics</h2>
+  <p>
+    The site has no ads or analytics today. If we add them, they may use cookies from other companies. This page will list them
+    first, and you will be asked for consent where the law requires it.
+  </p>
+
+  <h2>How to delete stored data</h2>
+  <p>
+    Open your browser’s settings, find the section for site data or cookies, search for this site and delete its data. The tools
+    keep working. Only your recent tools and theme choice are forgotten.
+  </p>
+</Article>

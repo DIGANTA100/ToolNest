@@ -50,7 +50,9 @@ test('gives a ZIP for several pictures', async ({ page }) => {
 });
 
 test('can be cancelled', async ({ page }) => {
-  await addFiles(page, await makeImage('big.jpg', 3000, 2400));
+  // A batch, because a single picture can be done before the button is pressed.
+  const picture = await makeImage('big.jpg', 3000, 2400);
+  await addFiles(page, Array.from({ length: 12 }, (_, index) => ({ ...picture, name: `big-${index}.jpg` })));
   await page.locator('input[value="target"]').check();
   await page.locator('[data-run]').click();
   await page.locator('[data-cancel]').click();

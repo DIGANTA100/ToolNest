@@ -69,7 +69,7 @@ Tools ship in waves. A tool is listed on the site only once it is finished and t
 - [x] Blur or pixelate
 - [x] Remove photo metadata
 - [x] Color picker
-- [ ] Background remover
+- [x] Background remover
 
 **Text and documents**
 

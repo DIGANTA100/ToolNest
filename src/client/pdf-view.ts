@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { messages, UserError } from '@/lib/errors';
-import { encodeCanvas, type OutputType } from '@/lib/image/canvas';
+import { checkCanvas, encodeCanvas, type OutputType } from '@/lib/image/canvas';
 
 /** Older phones fail on canvases larger than about 16 million pixels. */
 const MAX_PIXELS = 16_000_000;
@@ -45,7 +45,9 @@ export async function drawPage(page: PDFPageProxy, scale: number, forms = false)
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(viewport.width));
   canvas.height = Math.max(1, Math.round(viewport.height));
-  if (!canvas.getContext('2d')) throw new UserError(messages.memory);
+  const context = canvas.getContext('2d');
+  if (!context) throw new UserError(messages.memory);
+  checkCanvas(context);
   await page.render({ canvas, viewport, background: '#ffffff', annotationMode: forms ? 2 : 1 }).promise;
   page.cleanup();
   return { canvas, width, height, reduced: safeScale < scale * 0.99 };

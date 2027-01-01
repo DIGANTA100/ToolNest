@@ -37,7 +37,7 @@ import FileTool from '@/components/FileTool.astro';
   import { drawPage, openPdf } from '@/client/pdf-view';
   import { UserError } from '@/lib/errors';
   import { baseName, plural } from '@/lib/format';
-  import { decodeImage, releaseCanvas } from '@/lib/image/canvas';
+  import { checkCanvas, decodeImage, releaseCanvas } from '@/lib/image/canvas';
 
   const root = find('#image-to-text');
   const output = find('[data-output]');
@@ -53,6 +53,7 @@ import FileTool from '@/components/FileTool.astro';
     canvas.width = Math.round(image.width * scale);
     canvas.height = Math.round(image.height * scale);
     const context = canvas.getContext('2d')!;
+    checkCanvas(context);
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.imageSmoothingQuality = 'high';

@@ -10,6 +10,33 @@ export const extensions: Record<OutputType, string> = {
   'image/webp': 'webp',
 };
 
+/** Safari on a phone may not draw more pixels than this. */
+const SAFE_AREA = 4096 * 4096;
+
+/** Smaller pictures always fit, so they need no check. */
+const SMALL_AREA = 1500 * 1500;
+
+const noRoom = (area: number) => new UserError(area > SAFE_AREA ? messages.tooLarge : messages.memory);
+
+/**
+ * Safari leaves a canvas empty, without any error, when it is above the limit
+ * of the browser or when memory is short. The result would be a blank picture.
+ * Call this on a new canvas, before anything is drawn.
+ */
+export function checkCanvas(context: Context): void {
+  const { width, height } = context.canvas;
+  if (width * height <= SMALL_AREA) return;
+  let drawn = false;
+  try {
+    context.fillRect(width - 1, height - 1, 1, 1);
+    drawn = context.getImageData(width - 1, height - 1, 1, 1).data[3] === 255;
+    context.clearRect(width - 1, height - 1, 1, 1);
+  } catch {
+    // Some versions throw instead.
+  }
+  if (!drawn) throw noRoom(width * height);
+}
+
 /** Works in a worker and, for older browsers, on the page. */
 export function createCanvas(width: number, height: number): { canvas: Canvas; context: Context } {
   const w = Math.max(1, Math.round(width));
@@ -24,6 +51,7 @@ export function createCanvas(width: number, height: number): { canvas: Canvas; c
   }
   const context = canvas.getContext('2d') as Context | null;
   if (!context) throw new UserError(messages.memory);
+  checkCanvas(context);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
   return { canvas, context };
@@ -31,11 +59,27 @@ export function createCanvas(width: number, height: number): { canvas: Canvas; c
 
 /** Decodes a picture and applies the rotation saved by the camera. */
 export async function decodeImage(blob: Blob): Promise<ImageBitmap> {
+  let image: ImageBitmap;
   try {
-    return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    image = await createImageBitmap(blob, { imageOrientation: 'from-image' });
   } catch {
     throw new UserError(messages.damagedImage);
   }
+  // A JPG has no clear parts, so a clear one was not really opened.
+  const area = image.width * image.height;
+  if (blob.type === 'image/jpeg' && area > SMALL_AREA && isClear(image)) {
+    image.close();
+    throw noRoom(area);
+  }
+  return image;
+}
+
+function isClear(image: ImageBitmap): boolean {
+  const { canvas, context } = createCanvas(8, 8);
+  context.drawImage(image, 0, 0, 8, 8);
+  const { data } = context.getImageData(0, 0, 8, 8);
+  releaseCanvas(canvas);
+  return data.every((value, index) => index % 4 !== 3 || value === 0);
 }
 
 export async function encodeCanvas(canvas: Canvas, type: OutputType, quality?: number): Promise<Blob> {

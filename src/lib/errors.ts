@@ -4,7 +4,7 @@ export class UserError extends Error {
 }
 
 export const messages = {
-  encrypted: 'This PDF is password protected. Unlock it first, then try again.',
+  encrypted: 'This PDF is password protected. Open it with our Unlock PDF tool first, then try again.',
   damagedPdf: 'This PDF is damaged or incomplete, so it can’t be opened. Try downloading or exporting it again.',
   damagedImage: 'This picture can’t be opened. It may be damaged, or your browser may not support its format.',
   memory:

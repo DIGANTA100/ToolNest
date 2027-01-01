@@ -199,6 +199,70 @@ textarea {
   background: none;
 }
 
+.prose :is(th, td)[align='right'] {
+  text-align: right;
+}
+
+.prose :is(th, td)[align='center'] {
+  text-align: center;
+}
+
+.prose li:has(> input[type='checkbox']) {
+  list-style: none;
+}
+
+.prose li > input[type='checkbox'] {
+  margin: 0 0.4em 0 -1.3em;
+  vertical-align: -0.15em;
+}
+
+.prose blockquote {
+  margin-left: 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--line-strong);
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+/* Content that is printed on its own, see src/client/print.ts */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  .is-printing,
+  .is-printing body {
+    background: #fff;
+  }
+
+  .is-printing body > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  .is-printing .print-sheet {
+    display: block;
+    max-width: none;
+    color: #000;
+    font-size: 11.5pt;
+  }
+
+  .print-sheet img {
+    max-width: 100%;
+  }
+
+  .print-sheet :is(h1, h2, h3, h4) {
+    color: #000;
+    break-after: avoid;
+  }
+
+  .print-sheet :is(img, tr, pre, blockquote) {
+    break-inside: avoid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

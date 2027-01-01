@@ -1,0 +1,368 @@
+---
+import Icon from '@/components/Icon.astro';
+
+const groups = [
+  [
+    ['bold', 'Bold', 'Bold'],
+    ['italic', 'Italic', 'Italic'],
+    ['underline', 'Underline', 'Underline'],
+    ['strike', 'Strike through', 'Strikethrough'],
+  ],
+  [
+    ['bulletList', 'List with dots', 'List'],
+    ['orderedList', 'Numbered list', 'ListOrdered'],
+    ['blockquote', 'Quote', 'Quote'],
+    ['codeBlock', 'Code', 'Code'],
+    ['rule', 'Line across the page', 'Minus'],
+    ['link', 'Link', 'Link'],
+  ],
+  [
+    ['left', 'Align left', 'TextAlignStart'],
+    ['center', 'Centre', 'TextAlignCenter'],
+    ['right', 'Align right', 'TextAlignEnd'],
+    ['justify', 'Justify', 'TextAlignJustify'],
+  ],
+  [
+    ['undo', 'Undo', 'Undo2'],
+    ['redo', 'Redo', 'Redo2'],
+  ],
+];
+---
+
+<div class="stack" id="text-editor">
+  <div class="fields">
+    <div class="field">
+      <label for="te-name">Name of the document</label>
+      <input id="te-name" class="input" type="text" maxlength="100" autocomplete="off" placeholder="My document" />
+    </div>
+  </div>
+  <div class="editor">
+    <div class="toolbar" role="toolbar" aria-label="Formatting" aria-controls="te-text">
+      <select class="select block" aria-label="Kind of paragraph" data-block>
+        <option value="0">Normal text</option>
+        <option value="1">Heading 1</option>
+        <option value="2">Heading 2</option>
+        <option value="3">Heading 3</option>
+      </select>
+      {
+        groups.map((group) => (
+          <div class="group">
+            {group.map(([command, label, icon]) => (
+              <button type="button" class="icon-btn" aria-label={label} title={label} data-command={command}>
+                <Icon name={icon} />
+              </button>
+            ))}
+          </div>
+        ))
+      }
+    </div>
+    <form class="link-row" data-link-form hidden>
+      <label for="te-link">Address</label>
+      <input id="te-link" class="input" type="text" inputmode="url" placeholder="https://" autocomplete="off" />
+      <button type="submit" class="btn btn-small btn-primary">Set link</button>
+      <button type="button" class="btn btn-small" data-unlink>Remove link</button>
+    </form>
+    <div id="te-text" data-paper></div>
+  </div>
+  <p class="muted facts"><span data-count role="status">0 words</span> <span data-saved></span></p>
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-save="docx">Download Word file</button>
+    <button type="button" class="btn" data-save="pdf">Print or save as PDF</button>
+    <button type="button" class="btn" data-save="txt">Download text</button>
+    <button type="button" class="btn" data-save="html">Download HTML</button>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-small" data-open>Open a file</button>
+    <button type="button" class="btn btn-small btn-quiet" data-new>Delete everything</button>
+  </div>
+  <input type="file" accept=".docx,.txt,.html,.htm,.md" hidden data-file />
+  <div>
+    <label class="check"><input type="checkbox" data-draft checked /> Keep a draft in this browser</label>
+    <p class="field-help">The draft never leaves your device, but other people who use this browser can read it. On a shared computer, switch this off.</p>
+  </div>
+</div>
+
+<script>
+  import { Editor } from '@tiptap/core';
+  import { StarterKit } from '@tiptap/starter-kit';
+  import { TextAlign } from '@tiptap/extension-text-align';
+  import { closeHistory } from '@tiptap/pm/history';
+  import { cleanHtml, cleanHtmlText } from '@/client/clean-html';
+  import { downloadBlob, find, toast } from '@/client/dom';
+  import { createDraft } from '@/client/draft';
+  import { printContent } from '@/client/print';
+  import { wireFileButton } from '@/client/status';
+  import { readWord } from '@/client/word-job';
+  import { decodeText } from '@/lib/data/csv';
+  import { htmlPage, toPlainText, type DocNode } from '@/lib/document/model';
+  import { explain, UserError } from '@/lib/errors';
+  import { baseName, plural, safeName } from '@/lib/format';
+  import { countText } from '@/lib/text/count';
+
+  const root = find('#text-editor');
+  const nameInput = find<HTMLInputElement>('#te-name');
+  const block = find<HTMLSelectElement>('[data-block]', root);
+  const errorBox = find('[data-error]', root);
+  const saved = find('[data-saved]', root);
+  const draftBox = find<HTMLInputElement>('[data-draft]', root);
+  const linkForm = find<HTMLFormElement>('[data-link-form]', root);
+  const linkInput = find<HTMLInputElement>('#te-link');
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-command]')];
+  const draft = createDraft<{ name: string; document: DocNode }>('text-editor');
+  const aligns = ['left', 'center', 'right', 'justify'];
+  const stored = draft.load();
+  let counting = 0;
+
+  const editor = new Editor({
+    element: find('[data-paper]', root),
+    extensions: [
+      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, protocols: ['mailto', 'tel'] } }),
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    ],
+    injectCSS: false,
+    editorProps: { attributes: { class: 'paper prose', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Your text' } },
+    content: stored?.document ?? '',
+    onTransaction: refresh,
+    onUpdate: keep,
+  });
+  nameInput.value = stored?.name ?? '';
+  draftBox.checked = draft.enabled;
+  if (stored) saved.textContent = 'Your draft is back.';
+
+  const title = () => nameInput.value.trim() || 'My document';
+  const fileName = (extension: string) => `${safeName(title(), 'document')}.${extension}`;
+
+  function refresh() {
+    for (const button of buttons) {
+      const command = button.dataset.command!;
+      if (command === 'undo' || command === 'redo') button.disabled = !editor.can()[command]();
+      else if (aligns.includes(command)) button.setAttribute('aria-pressed', String(editor.isActive({ textAlign: command }) || (command === 'left' && !aligns.slice(1).some((textAlign) => editor.isActive({ textAlign })))));
+      else if (command !== 'rule') button.setAttribute('aria-pressed', String(editor.isActive(command)));
+    }
+    block.value = String([1, 2, 3].find((level) => editor.isActive('heading', { level })) ?? 0);
+  }
+
+  function keep() {
+    errorBox.hidden = true;
+    saved.textContent = '';
+    clearTimeout(counting);
+    counting = window.setTimeout(count, 250);
+    draft.save(
+      () => (editor.isEmpty && !nameInput.value ? null : { name: nameInput.value, document: editor.getJSON() as DocNode }),
+      (worked) => (saved.textContent = worked ? 'Draft saved.' : 'The draft could not be saved here. Download your text before you leave.'),
+    );
+  }
+
+  const count = () => (find('[data-count]', root).textContent = plural(countText(editor.getText()).words, 'word'));
+
+  const commands: Record<string, () => void> = {
+    bold: () => editor.chain().focus().toggleBold().run(),
+    italic: () => editor.chain().focus().toggleItalic().run(),
+    underline: () => editor.chain().focus().toggleUnderline().run(),
+    strike: () => editor.chain().focus().toggleStrike().run(),
+    bulletList: () => editor.chain().focus().toggleBulletList().run(),
+    orderedList: () => editor.chain().focus().toggleOrderedList().run(),
+    blockquote: () => editor.chain().focus().toggleBlockquote().run(),
+    codeBlock: () => editor.chain().focus().toggleCodeBlock().run(),
+    rule: () => editor.chain().focus().setHorizontalRule().run(),
+    undo: () => editor.chain().focus().undo().run(),
+    redo: () => editor.chain().focus().redo().run(),
+    link: () => {
+      linkForm.hidden = !linkForm.hidden;
+      if (linkForm.hidden) return;
+      linkInput.value = editor.getAttributes('link').href ?? '';
+      linkInput.focus();
+    },
+  };
+  for (const align of aligns) commands[align] = () => editor.chain().focus().setTextAlign(align).run();
+
+  for (const button of buttons) {
+    // Keeps the selection in the text while the button is pressed.
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', commands[button.dataset.command!]);
+  }
+  block.addEventListener('change', () => {
+    const level = Number(block.value) as 0 | 1 | 2 | 3;
+    if (level === 0) editor.chain().focus().setParagraph().run();
+    else editor.chain().focus().setHeading({ level }).run();
+  });
+
+  linkForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    let href = linkInput.value.trim();
+    if (!href) return;
+    if (!/^(https?:|mailto:|tel:)/i.test(href)) href = href.includes('@') && !href.includes('/') ? `mailto:${href}` : `https://${href}`;
+    const chain = editor.chain().focus().extendMarkRange('link');
+    if (editor.state.selection.empty && !editor.isActive('link')) chain.insertContent({ type: 'text', text: linkInput.value.trim(), marks: [{ type: 'link', attrs: { href } }] }).run();
+    else chain.setLink({ href }).run();
+    linkForm.hidden = true;
+  });
+  find('[data-unlink]', root).addEventListener('click', () => {
+    editor.chain().focus().extendMarkRange('link').unsetLink().run();
+    linkForm.hidden = true;
+  });
+
+  const exporters: Record<string, () => Promise<void> | void> = {
+    async docx() {
+      const { toDocx } = await import('@/lib/document/docx');
+      downloadBlob(await toDocx(editor.getJSON() as DocNode, title()), fileName('docx'));
+    },
+    pdf: () => printContent(cleanHtml(editor.getHTML().replaceAll(/ style="text-align: (\w+);?"/g, ' align="$1"')), title()),
+    txt: () => downloadBlob(new Blob([toPlainText(editor.getJSON() as DocNode)], { type: 'text/plain' }), fileName('txt')),
+    html: () => downloadBlob(new Blob([htmlPage(title(), editor.getHTML())], { type: 'text/html' }), fileName('html')),
+  };
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-save]')) {
+    button.addEventListener('click', async () => {
+      errorBox.hidden = true;
+      if (editor.isEmpty) return fail(new UserError('Write something first.'));
+      button.disabled = true;
+      try {
+        await exporters[button.dataset.save!]();
+      } catch (error) {
+        fail(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  function fail(error: unknown) {
+    errorBox.textContent = explain(error);
+    errorBox.hidden = false;
+  }
+
+  async function open(file: File) {
+    errorBox.hidden = true;
+    try {
+      const kind = /\.(docx?|txt|html?|md)$/i.exec(file.name)?.[1].toLowerCase();
+      if (!kind) throw new UserError('This editor opens Word (.docx), text, HTML and Markdown files.');
+      const hadText = !editor.isEmpty;
+      // One press of Undo should bring back exactly the text from before.
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      if (kind === 'txt') {
+        const text = decodeText(new Uint8Array(await file.arrayBuffer()));
+        const content = text.split(/\r?\n/).map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] }));
+        editor.commands.setContent({ type: 'doc', content }, { emitUpdate: true });
+      } else {
+        let html = '';
+        if (kind.startsWith('doc')) ({ html } = await readWord(file));
+        else if (kind === 'md') html = await (await import('marked')).marked.parse(await file.text());
+        else html = await file.text();
+        editor.commands.setContent(cleanHtmlText(html), { emitUpdate: true });
+      }
+      nameInput.value = baseName(file.name);
+      keep();
+      toast(hadText ? 'File opened. Press Undo to get your old text back.' : 'File opened');
+    } catch (error) {
+      fail(error);
+    }
+  }
+  wireFileButton(find('[data-open]', root), find<HTMLInputElement>('[data-file]', root), open);
+
+  find('[data-new]', root).addEventListener('click', () => {
+    nameInput.value = '';
+    editor.chain().focus().clearContent(true).run();
+    keep();
+    toast('Everything is deleted. Press Undo to get the text back.');
+  });
+  nameInput.addEventListener('input', keep);
+  draftBox.addEventListener('change', () => {
+    draft.setEnabled(draftBox.checked);
+    saved.textContent = draftBox.checked ? '' : 'The draft was deleted from this browser.';
+    if (draftBox.checked) keep();
+  });
+  refresh();
+  count();
+</script>
+
+<style is:global>
+  #text-editor .editor {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  #text-editor .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 6px;
+    border-bottom: 1px solid var(--line);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: var(--surface);
+  }
+
+  #text-editor .group {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  #text-editor .toolbar .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  #text-editor .icon-btn[aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  #text-editor .block {
+    width: auto;
+    min-height: 40px;
+  }
+
+  #text-editor .link-row:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  #text-editor .link-row .input {
+    flex: 1 1 200px;
+    width: auto;
+  }
+
+  #text-editor .paper {
+    min-height: 46vh;
+    max-width: none;
+    padding: clamp(14px, 4vw, 34px);
+    outline: none;
+    overflow-wrap: anywhere;
+  }
+
+  #text-editor .paper:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  /* Needed by the editor, which is told not to add its own style sheet. */
+  #text-editor .ProseMirror {
+    position: relative;
+    white-space: break-spaces;
+    font-variant-ligatures: none;
+  }
+
+  #text-editor .ProseMirror pre {
+    white-space: pre-wrap;
+  }
+
+  #text-editor .ProseMirror-gapcursor {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+  }
+
+  #text-editor .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    min-height: 1.6em;
+  }
+</style>

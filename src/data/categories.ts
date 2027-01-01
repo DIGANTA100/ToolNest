@@ -38,9 +38,9 @@ export const categories: Category[] = [
     id: 'document',
     name: 'Text tools',
     short: 'Text',
-    title: 'Free text tools for writing and editing',
+    title: 'Free text and document tools',
     description:
-      'Count words, change letter case, clean up lists and compare two versions of a text. Works with English, Bangla and other languages.',
+      'Write documents, open Word files, count words, clean up lists and compare texts. Works with English, Bangla and other languages.',
   },
   {
     id: 'data',

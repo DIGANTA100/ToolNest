@@ -52,3 +52,30 @@ export function runInWorker<T>(
     worker.postMessage({ name, payload }, options.transfer ?? []);
   }).finally(() => worker.terminate());
 }
+
+/** A worker that stays open and answers requests one after another. */
+export function openWorker(create: () => Worker) {
+  const worker = create();
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    call<T>(name: string, payload: unknown, transfer: Transferable[] = []): Promise<T> {
+      const next = last.then(
+        () =>
+          new Promise<T>((resolve, reject) => {
+            worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+              if (data.type === 'done') resolve(data.result as T);
+              if (data.type === 'error') reject(new UserError(data.message));
+            };
+            worker.onerror = (event) => {
+              event.preventDefault();
+              reject(new UserError(explain(new Error(event.message))));
+            };
+            worker.postMessage({ name, payload }, transfer);
+          }),
+      );
+      last = next.catch(() => undefined);
+      return next;
+    },
+    close: () => worker.terminate(),
+  };
+}

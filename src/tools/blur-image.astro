@@ -1,0 +1,175 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="blur-image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="a picture" action="Save the picture">
+  <div class="stack-tight" slot="stage">
+    <p class="field-help">Draw a frame around everything that nobody should see. You can move each frame and pull its round handle.</p>
+    <div class="blur-stage">
+      <div class="sheet" data-sheet>
+        <canvas data-canvas role="img" aria-label="Your picture with the hidden areas"></canvas>
+        <div class="layer" data-layer></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-small" data-add-area>Add an area</button>
+      <p class="muted" role="status" data-count></p>
+    </div>
+  </div>
+  <fieldset>
+    <legend>How to hide it</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="effect" value="blur" checked /><span>Blur<small>Soft, for faces</small></span></label>
+      <label class="choice"><input type="radio" name="effect" value="pixels" /><span>Pixels<small>Large squares</small></span></label>
+      <label class="choice"><input type="radio" name="effect" value="black" /><span>Black<small>Safest, for text and numbers</small></span></label>
+    </div>
+  </fieldset>
+  <fieldset data-strength>
+    <legend>Strength</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="strength" value="light" /><span>Light</span></label>
+      <label class="choice"><input type="radio" name="strength" value="medium" checked /><span>Medium</span></label>
+      <label class="choice"><input type="radio" name="strength" value="strong" /><span>Strong</span></label>
+    </div>
+  </fieldset>
+</FileTool>
+
+<script>
+  import { createAreas } from '@/client/areas';
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { canSaveWebp, typeOf } from '@/client/image-job';
+  import { UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { createCanvas, decodeImage, encodeCanvas, extensions, releaseCanvas, scaleImage, type Canvas } from '@/lib/image/canvas';
+  import { hideArea, type HideEffect, type Strength } from '@/lib/image/hide';
+
+  const root = find('#blur-image');
+  const canvas = find<HTMLCanvasElement>('[data-canvas]', root);
+  let picture: ImageBitmap | null = null;
+  /** A smaller copy, so that the preview follows at once. */
+  let sample: Canvas | null = null;
+  let scale = 1;
+
+  function draw() {
+    if (!sample) return;
+    const data = new FormData(tool.form);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(sample, 0, 0);
+    for (const box of areas.boxes) {
+      const small = { x: box.x * scale, y: box.y * scale, width: box.width * scale, height: box.height * scale };
+      hideArea(context, sample, small, data.get('effect') as HideEffect, data.get('strength') as Strength);
+    }
+  }
+
+  function update() {
+    const count = areas.boxes.length;
+    find('[data-count]', root).textContent = count === 0 ? 'No area yet' : plural(count, 'area');
+    find('[data-strength]', root).hidden = new FormData(tool.form).get('effect') === 'black';
+    tool.clearResult();
+    tool.showError('');
+    draw();
+  }
+
+  let waiting = 0;
+  const areas = createAreas(find('[data-layer]', root), () => {
+    // Once for each picture on the screen is enough while a frame moves.
+    cancelAnimationFrame(waiting);
+    waiting = requestAnimationFrame(update);
+  });
+
+  const tool = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    async inspect({ file }) {
+      const next = await decodeImage(file);
+      picture?.close();
+      picture = next;
+      return `${next.width} × ${next.height} px`;
+    },
+    onChange([item]) {
+      if (!item || !picture) return;
+      if (sample) releaseCanvas(sample);
+      scale = Math.min(1, 1400 / Math.max(picture.width, picture.height));
+      sample = scaleImage(picture, picture.width * scale, picture.height * scale);
+      canvas.width = sample.width;
+      canvas.height = sample.height;
+      areas.reset(picture);
+      update();
+    },
+    async run({ items: [item], options }) {
+      if (!picture) throw new UserError('Choose a picture first.');
+      const { boxes } = areas;
+      if (boxes.length === 0) throw new UserError('Draw a frame on the picture first.');
+      const original = typeOf(item);
+      const type = original === 'image/webp' && !canSaveWebp() ? 'image/png' : original;
+      const source = createCanvas(picture.width, picture.height);
+      source.context.drawImage(picture, 0, 0);
+      const target = createCanvas(picture.width, picture.height);
+      target.context.drawImage(picture, 0, 0);
+      for (const box of boxes) hideArea(target.context, source.canvas, box, options.get('effect') as HideEffect, options.get('strength') as Strength);
+      releaseCanvas(source.canvas);
+      const blob = await encodeCanvas(target.canvas, type, 0.94);
+      releaseCanvas(target.canvas);
+      return {
+        title: 'Your picture is ready',
+        note: 'Look at it once more before you share it. The place and camera details of the photo were removed too.',
+        files: [{ name: `${baseName(item.file.name)}-hidden.${extensions[type]}`, blob, note: `${plural(boxes.length, 'area')} hidden` }],
+      };
+    },
+  });
+
+  find('[data-add-area]', root).addEventListener('click', () => areas.add());
+  tool.form.addEventListener('input', update);
+  update();
+</script>
+
+<style is:global>
+  #blur-image .blur-stage {
+    display: grid;
+    justify-items: center;
+    padding: 18px;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+  }
+
+  #blur-image .sheet {
+    position: relative;
+    line-height: 0;
+  }
+
+  #blur-image .sheet canvas {
+    max-width: 100%;
+    max-height: 66vh;
+  }
+
+  #blur-image .layer {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  #blur-image .area {
+    position: absolute;
+    border: 2px solid #fff;
+    outline: 2px dashed #06262a;
+    outline-offset: -2px;
+    cursor: move;
+    touch-action: none;
+  }
+
+  #blur-image .area:focus-visible {
+    outline: 3px solid var(--yolk);
+  }
+
+  #blur-image .area .icon-btn {
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #b91c1c;
+    color: #fff;
+  }
+</style>

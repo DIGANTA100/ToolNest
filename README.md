@@ -10,7 +10,7 @@ Free online tools for PDFs, pictures, text, calculators and more. No sign-up, an
 | --- | --- |
 | PDF | Merge PDF, Split PDF, Compress PDF, Organize PDF pages, Rotate PDF, Images to PDF, PDF to JPG or PNG, Sign PDF, Fill PDF Form, Protect PDF, Unlock PDF, Add Page Numbers, Watermark PDF, PDF to Text, Extract Images from PDF |
 | Image | Compress Image, Convert Image, Resize Image, Crop Image, HEIC to JPG, ID Photo Maker, Watermark Photos, Blur Parts of a Picture, Remove Photo Details, Color Picker from Image, Meme Maker |
-| Text and documents | Word Counter, Case Converter, Compare Text, Clean Up Lines |
+| Text and documents | Word Counter, Case Converter, Compare Text, Clean Up Lines, Text Editor, Word File Viewer, Markdown Editor |
 | Data | CSV to Excel, Excel to CSV, CSV to JSON, JSON to CSV, CSV Viewer |
 | Calculators | Age Calculator, Date Difference, Percentage Calculator, Unit Converter, BMI Calculator, Loan Calculator, GPA Calculator, Discount and VAT Calculator, Tip Calculator |
 | Developer | JSON Formatter, Password Generator, Base64 Encoder and Decoder, URL Encoder and Decoder, UUID Generator, Hash Generator, Timestamp Converter, Color Converter, Regex Tester, JWT Decoder, Lorem Ipsum Generator, Code Minifier |

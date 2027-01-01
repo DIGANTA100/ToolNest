@@ -1,4 +1,4 @@
-export type FileKind = 'pdf' | 'jpg' | 'png' | 'webp' | 'gif' | 'bmp' | 'avif' | 'heic';
+export type FileKind = 'pdf' | 'jpg' | 'png' | 'webp' | 'gif' | 'bmp' | 'avif' | 'heic' | 'xlsx' | 'docx' | 'csv';
 
 const latin = (bytes: Uint8Array) => String.fromCharCode(...bytes);
 
@@ -23,8 +23,22 @@ export function detectKind(head: Uint8Array): FileKind | null {
   return null;
 }
 
+/** Office files are ZIP files and tables are plain text, so their names decide. */
+function detectByName(head: Uint8Array, name: string): FileKind | null {
+  const extension = /\.(\w+)$/.exec(name.toLowerCase())?.[1] ?? '';
+  const zip = head[0] === 0x50 && head[1] === 0x4b;
+  // Old .xls and .doc files. They are let in, so that the tool can explain what to do.
+  const old = head[0] === 0xd0 && head[1] === 0xcf;
+  if ((zip || old) && /^(xlsx|xlsm|xltx|xls)$/.test(extension)) return 'xlsx';
+  if ((zip || old) && /^(docx|docm|dotx|doc)$/.test(extension)) return 'docx';
+  const wide = (head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff);
+  if (/^(csv|tsv|tab|txt)$/.test(extension) && (wide || !head.includes(0))) return 'csv';
+  return null;
+}
+
 export async function readKind(file: Blob): Promise<FileKind | null> {
-  return detectKind(new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
+  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  return detectKind(head) ?? detectByName(head, file instanceof File ? file.name : '');
 }
 
 export const kindLabels: Record<FileKind, string> = {
@@ -36,4 +50,7 @@ export const kindLabels: Record<FileKind, string> = {
   bmp: 'BMP',
   avif: 'AVIF',
   heic: 'HEIC',
+  xlsx: 'Excel (.xlsx)',
+  docx: 'Word (.docx)',
+  csv: 'CSV',
 };

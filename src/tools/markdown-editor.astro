@@ -1,0 +1,258 @@
+---
+import Icon from '@/components/Icon.astro';
+
+const buttons = [
+  ['bold', 'Bold', 'Bold'],
+  ['italic', 'Italic', 'Italic'],
+  ['strike', 'Strike through', 'Strikethrough'],
+  ['code', 'Code', 'Code'],
+  ['heading', 'Heading', 'Heading2'],
+  ['list', 'List with dots', 'List'],
+  ['numbers', 'Numbered list', 'ListOrdered'],
+  ['tasks', 'Task list', 'ListChecks'],
+  ['quote', 'Quote', 'Quote'],
+  ['link', 'Link', 'Link'],
+  ['table', 'Table', 'Table'],
+];
+---
+
+<div class="stack" id="markdown-editor">
+  <div class="choices tabs" role="group" aria-label="View">
+    <label class="choice"><input type="radio" name="md-view" value="write" checked /><span>Write</span></label>
+    <label class="choice"><input type="radio" name="md-view" value="read" /><span>Preview</span></label>
+  </div>
+  <div class="panes" data-panes data-view="write">
+    <div class="pane" data-pane="write">
+      <div class="toolbar" role="toolbar" aria-label="Formatting" aria-controls="md-text">
+        {buttons.map(([command, label, icon]) => <button type="button" class="icon-btn" aria-label={label} title={label} data-command={command}><Icon name={icon} /></button>)}
+      </div>
+      <textarea id="md-text" class="textarea source" aria-label="Markdown text" spellcheck="false" placeholder="# Title&#10;&#10;Write **Markdown** here."></textarea>
+    </div>
+    <div class="pane" data-pane="read">
+      <p class="label">Preview</p>
+      <div class="output" tabindex="0" role="region" aria-label="Preview"><div class="prose" data-output></div></div>
+    </div>
+  </div>
+  <p class="muted facts"><span data-count role="status">0 words</span> <span data-saved></span></p>
+  <div class="actions">
+    <button type="button" class="btn btn-primary" data-save="md">Download Markdown</button>
+    <button type="button" class="btn" data-save="html">Download HTML</button>
+    <button type="button" class="btn" data-save="copy">Copy HTML</button>
+    <button type="button" class="btn" data-save="pdf">Print or save as PDF</button>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn btn-small" data-open>Open a file</button>
+    <button type="button" class="btn btn-small btn-quiet" data-clear>Delete everything</button>
+  </div>
+  <input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden data-file />
+  <div>
+    <label class="check"><input type="checkbox" data-draft checked /> Keep a draft in this browser</label>
+    <p class="field-help">The draft never leaves your device, but other people who use this browser can read it. On a shared computer, switch this off.</p>
+  </div>
+</div>
+
+<script>
+  import { marked } from 'marked';
+  import { cleanHtml, cleanHtmlText } from '@/client/clean-html';
+  import { copyText, downloadBlob, el, find, toast } from '@/client/dom';
+  import { createDraft } from '@/client/draft';
+  import { printContent } from '@/client/print';
+  import { wireFileButton } from '@/client/status';
+  import { decodeText } from '@/lib/data/csv';
+  import { htmlPage } from '@/lib/document/model';
+  import { baseName, plural } from '@/lib/format';
+  import { countText } from '@/lib/text/count';
+  import { insertBlock, toggleAround, toggleLines, type Change } from '@/lib/text/markdown';
+
+  const root = find('#markdown-editor');
+  const input = find<HTMLTextAreaElement>('#md-text');
+  const output = find('[data-output]', root);
+  const saved = find('[data-saved]', root);
+  const draftBox = find<HTMLInputElement>('[data-draft]', root);
+  const draft = createDraft<{ name: string; text: string }>('markdown-editor');
+  let name = 'document';
+  let timer = 0;
+
+  const render = (text: string) => cleanHtml(marked.parse(text, { async: false, gfm: true }));
+
+  function show() {
+    output.replaceChildren(input.value.trim() ? render(input.value) : el('p', { class: 'muted' }, 'Your text shows up here.'));
+    find('[data-count]', root).textContent = plural(countText(output.textContent ?? '').words * (input.value.trim() ? 1 : 0), 'word');
+  }
+
+  function update() {
+    saved.textContent = '';
+    clearTimeout(timer);
+    timer = window.setTimeout(show, 120);
+    draft.save(
+      () => (input.value ? { name, text: input.value } : null),
+      (worked) => (saved.textContent = worked ? 'Draft saved.' : 'The draft could not be saved here. Download your text before you leave.'),
+    );
+  }
+
+  /** Changes the text in a way that the browser's own undo understands. */
+  function apply({ from, to, insert, start, end }: Change) {
+    input.focus();
+    input.setSelectionRange(from, to);
+    const worked = insert ? document.execCommand('insertText', false, insert) : document.execCommand('delete');
+    if (!worked) input.setRangeText(insert, from, to);
+    input.setSelectionRange(start, end);
+    update();
+  }
+
+  const around = (sign: string, example: string) => () => apply(toggleAround(input.value, input.selectionStart, input.selectionEnd, sign, example));
+  const lines = (sign: Parameters<typeof toggleLines>[3]) => () => apply(toggleLines(input.value, input.selectionStart, input.selectionEnd, sign));
+  const commands: Record<string, () => void> = {
+    bold: around('**', 'bold'),
+    italic: around('*', 'italic'),
+    strike: around('~~', 'text'),
+    code: around('`', 'code'),
+    heading: lines('## '),
+    list: lines('- '),
+    numbers: lines('1. '),
+    tasks: lines('- [ ] '),
+    quote: lines('> '),
+    link() {
+      const { selectionStart: from, selectionEnd: to, value } = input;
+      const label = value.slice(from, to) || 'text';
+      const start = from + label.length + 3;
+      apply({ from, to, insert: `[${label}](https://)`, start, end: start + 8 });
+    },
+    table: () => apply(insertBlock(input.value, input.selectionEnd, '| Name | Number |\n| --- | ---: |\n| One | 1 |\n| Two | 2 |')),
+  };
+  for (const button of root.querySelectorAll<HTMLElement>('[data-command]')) {
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', commands[button.dataset.command!]);
+  }
+  input.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    const command = { b: 'bold', i: 'italic', k: 'link' }[event.key.toLowerCase()];
+    if (!command) return;
+    event.preventDefault();
+    commands[command]();
+  });
+  input.addEventListener('input', update);
+
+  for (const choice of root.querySelectorAll<HTMLInputElement>('input[name="md-view"]')) {
+    choice.addEventListener('change', () => (find('[data-panes]', root).dataset.view = choice.value));
+  }
+
+  const html = () => cleanHtmlText(marked.parse(input.value, { async: false, gfm: true }), { keepWebPictures: true });
+  const savers: Record<string, () => void> = {
+    md: () => downloadBlob(new Blob([input.value], { type: 'text/markdown' }), `${name}.md`),
+    html: () => downloadBlob(new Blob([htmlPage(name, html())], { type: 'text/html' }), `${name}.html`),
+    copy: () => void copyText(html()),
+    pdf: () => printContent(render(input.value), name),
+  };
+  for (const button of root.querySelectorAll<HTMLElement>('[data-save]')) {
+    button.addEventListener('click', () => {
+      if (input.value.trim()) savers[button.dataset.save!]();
+      else toast('Write something first');
+    });
+  }
+
+  wireFileButton(find('[data-open]', root), find<HTMLInputElement>('[data-file]', root), async (file) => {
+    const text = decodeText(new Uint8Array(await file.arrayBuffer()));
+    const hadText = input.value.trim() !== '';
+    name = baseName(file.name);
+    apply({ from: 0, to: input.value.length, insert: text, start: 0, end: 0 });
+    toast(hadText ? 'File opened. Undo brings your old text back.' : 'File opened');
+  });
+  find('[data-clear]', root).addEventListener('click', () => {
+    name = 'document';
+    apply({ from: 0, to: input.value.length, insert: '', start: 0, end: 0 });
+  });
+  draftBox.addEventListener('change', () => {
+    draft.setEnabled(draftBox.checked);
+    saved.textContent = draftBox.checked ? '' : 'The draft was deleted from this browser.';
+    if (draftBox.checked) update();
+  });
+
+  const stored = draft.load();
+  draftBox.checked = draft.enabled;
+  if (stored) {
+    ({ name, text: input.value } = stored);
+    saved.textContent = 'Your draft is back.';
+  }
+  show();
+</script>
+
+<style is:global>
+  #markdown-editor .panes {
+    display: grid;
+    gap: 16px;
+  }
+
+  #markdown-editor .pane {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  #markdown-editor .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  #markdown-editor .toolbar .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  #markdown-editor .label {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  #markdown-editor .source,
+  #markdown-editor .output {
+    height: 56vh;
+    min-height: 260px;
+  }
+
+  #markdown-editor .source {
+    font-family: var(--mono);
+    font-size: 0.97rem;
+  }
+
+  #markdown-editor .output {
+    padding: 14px 18px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    overflow-wrap: anywhere;
+  }
+
+  #markdown-editor .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    min-height: 1.6em;
+  }
+
+  /* Small screens show one side at a time. */
+  @media (max-width: 799px) {
+    #markdown-editor [data-view='write'] [data-pane='read'],
+    #markdown-editor [data-view='read'] [data-pane='write'] {
+      display: none;
+    }
+  }
+
+  @media (min-width: 800px) {
+    #markdown-editor .tabs {
+      display: none;
+    }
+
+    #markdown-editor .panes {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    #markdown-editor .pane {
+      grid-template-rows: 82px 1fr;
+      align-items: end;
+    }
+  }
+</style>

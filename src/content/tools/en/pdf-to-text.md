@@ -20,7 +20,7 @@ faq:
   - q: "Why is the text in the wrong order?"
     a: "A PDF stores text in the order the program wrote it, which is not always the order you read it, especially with several columns."
   - q: "Why do some words have strange signs?"
-    a: "The PDF uses a font without information about its letters. The same happens when you copy from a PDF reader."
+    a: "The PDF uses a font without information about its letters. This is common with joined letters in Bangla. Where a letter is missing you see �. The same happens when you copy from a PDF reader. Image to Text can often read such pages better."
   - q: "Does it keep bold and colours?"
     a: "No. Plain text has no formatting."
 ---

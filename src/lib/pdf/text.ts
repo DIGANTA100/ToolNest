@@ -34,6 +34,8 @@ export function joinText(pieces: TextPiece[]): string {
     .split('\n')
     .map((line) => line.replace(/[ \t ]+$/, ''))
     .join('\n')
+    // Some PDFs don't say which letter a sign is. PDF.js then gives a zero, which breaks text files.
+    .replace(/\0/g, '\uFFFD')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
     .normalize('NFC');

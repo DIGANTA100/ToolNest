@@ -171,4 +171,5 @@ it('joins text into lines and paragraphs', () => {
   const piece = (str: string, y: number, hasEOL = true) => ({ str, transform: [10, 0, 0, 10, 0, y], height: 10, hasEOL });
   expect(joinText([piece('One ', 100, false), piece('line  ', 100), piece('next', 88), piece('', 88), piece('New paragraph', 60)])).toBe('One line\nnext\n\nNew paragraph');
   expect(joinText([])).toBe('');
+  expect(joinText([piece('ইংের\0জি', 100)])).toBe('ইংের\uFFFDজি');
 });

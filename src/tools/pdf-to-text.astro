@@ -62,7 +62,13 @@ import FileTool from '@/components/FileTool.astro';
       output.hidden = false;
       return {
         title: 'The text is ready',
-        note: empty > 0 ? `${plural(empty, 'page')} without text, probably scanned.` : undefined,
+        note:
+          [
+            empty > 0 && `${plural(empty, 'page')} without text, probably scanned.`,
+            text.includes('\uFFFD') && 'The PDF doesn’t say what some letters are, so they are shown as �. Image to Text may read them better.',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined,
         files: [{ name: `${baseName(item.file.name)}.txt`, blob: new Blob(['﻿', text], { type: 'text/plain' }), note: plural(text.length, 'character') }],
       };
     },

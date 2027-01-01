@@ -1,0 +1,63 @@
+---
+import TextConverter from '@/components/TextConverter.astro';
+import { delimiters } from '@/lib/data/csv';
+---
+
+<TextConverter
+  id="json-to-csv"
+  label="Your JSON"
+  placeholder={'[{"name": "Mina", "address": {"city": "Dhaka"}}]'}
+  accept=".json,.geojson,.txt,application/json"
+  action="Convert to CSV"
+  output="CSV"
+>
+  <div class="fields">
+    <div class="field">
+      <label for="jc-delimiter">Separator</label>
+      <select id="jc-delimiter" name="delimiter" class="select">
+        {Object.entries(delimiters).map(([value, name]) => <option {value}>{name}</option>)}
+      </select>
+    </div>
+    <div class="field">
+      <label for="jc-lists">Lists inside an object</label>
+      <select id="jc-lists" name="lists" class="select">
+        <option value="join">Join the values: a; b; c</option>
+        <option value="json">Keep them as JSON: ["a","b","c"]</option>
+      </select>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" name="guard" checked /> Protect against formulas (cells that start with = + - or @)</label>
+</TextConverter>
+
+<script>
+  import { dataJob } from '@/client/data-job';
+  import { find } from '@/client/dom';
+  import { createTextConverter } from '@/client/text-converter';
+  import { plural } from '@/lib/format';
+
+  interface Result {
+    text: string;
+    rows: number;
+    columns: number;
+    from?: string;
+    clash: boolean;
+  }
+
+  createTextConverter(find<HTMLFormElement>('#json-to-csv'), {
+    extension: 'csv',
+    type: 'text/csv',
+    // Excel needs this mark to recognise Bangla and other letters.
+    prefix: '﻿',
+    async run(text, data) {
+      const result = await dataJob<Result>('jsonToCsv', {
+        text,
+        lists: data.get('lists'),
+        options: { delimiter: data.get('delimiter'), guard: data.has('guard') },
+      });
+      const source = result.from ? ` The list “${result.from}” was used. Values outside it are left out.` : '';
+      const size = `The table has ${plural(result.rows, 'line')} and ${plural(result.columns, 'column')}.${source}`;
+      if (!result.clash) return { text: result.text, message: size, tone: result.from ? 'warn' : 'good' };
+      return { text: result.text, message: `${size} Some names appear twice in the same object. Only the last value was kept.`, tone: 'warn' };
+    },
+  });
+</script>

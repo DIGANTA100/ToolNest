@@ -32,7 +32,7 @@ export const categories: Category[] = [
     short: 'Image',
     title: 'Free image tools for photos and graphics',
     description:
-      'Convert, compress, resize and crop pictures, one at a time or in batches, without sending them to a server.',
+      'Convert, compress, crop and clean up pictures, make ID photos and hide private details, without sending anything to a server.',
   },
   {
     id: 'document',

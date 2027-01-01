@@ -11,6 +11,8 @@ export default defineConfig({
     defaultLocale: 'en',
     locales: ['en'],
   },
+  // Examples are short, and coloured code would need inline styles.
+  markdown: { syntaxHighlight: false },
   vite: {
     build: {
       // Keep every script in its own file so the Content Security Policy

@@ -14,7 +14,7 @@ features:
 limits:
   - "Always check the current rules of the office. They decide, and they can change."
   - "Some offices, such as the UK passport office, don’t accept photos that were cut or changed by software."
-  - "The background is not changed. Take the photo in front of a plain, light wall."
+  - "The background is not changed here. Take the photo in front of a plain, light wall. Our Background Remover can make it white, but some offices refuse edited photos."
   - "A copy from a small picture looks soft. Start with the original photo of your camera."
 faq:
   - q: "How should I print the sheet?"

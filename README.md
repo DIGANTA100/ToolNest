@@ -42,7 +42,7 @@ npm run dev
 | `npm run preview` | Serves `dist/` the way Cloudflare does |
 | `npm run check` | Checks types |
 | `npm test` | Runs the unit tests |
-| `npm run test:e2e` | Runs the browser tests on `dist/` in Chromium, Firefox, WebKit and a phone size |
+| `npm run test:e2e` | Runs the browser tests on `dist/` in Chromium, Firefox, WebKit, and as an Android phone, an iPhone and an iPad |
 | `npm run og` | Draws the pictures for link previews again (build first) |
 | `npm run deploy` | Builds and publishes to Cloudflare |
 

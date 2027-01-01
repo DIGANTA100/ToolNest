@@ -1,0 +1,153 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="watermark-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Add watermark">
+  <div class="preview" slot="stage"><canvas data-preview role="img" aria-label="Preview of a page with the watermark"></canvas></div>
+  <fieldset>
+    <legend>Watermark</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="kind" value="text" checked /><span>Text</span></label>
+      <label class="choice"><input type="radio" name="kind" value="picture" /><span>Logo or picture</span></label>
+    </div>
+  </fieldset>
+  <div class="fields" data-kind="text">
+    <div class="field">
+      <label for="wm-text">Text</label>
+      <input id="wm-text" name="text" class="input" type="text" maxlength="80" value="DRAFT" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="wm-colour">Colour</label>
+      <input id="wm-colour" name="colour" class="input" type="color" value="#b91c1c" />
+    </div>
+  </div>
+  <div class="actions" data-kind="picture" hidden>
+    <button type="button" class="btn" data-logo>Choose the logo</button>
+    <p class="muted" role="status" data-logo-name>JPG, PNG or WebP. A PNG with a clear background looks best.</p>
+  </div>
+  <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-logo-file />
+  <div class="fields">
+    <div class="field">
+      <label for="wm-layout">Layout</label>
+      <select id="wm-layout" name="layout" class="select">
+        <option value="diagonal">Across the page</option>
+        <option value="center">Straight, in the middle</option>
+        <option value="tiles">Repeated all over</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="wm-pages">Pages</label>
+      <input id="wm-pages" name="pages" class="input" placeholder="All pages" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="wm-scale">Size: <output data-scale></output></label>
+      <input id="wm-scale" name="scale" type="range" min="20" max="100" step="5" value="60" />
+    </div>
+    <div class="field">
+      <label for="wm-opacity">Strength: <output data-opacity></output></label>
+      <input id="wm-opacity" name="opacity" type="range" min="5" max="100" step="5" value="20" />
+    </div>
+  </div>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { createJobPreview } from '@/client/page-viewer';
+  import { inspectPdf, pageCountOf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { wireFileButton } from '@/client/status';
+  import { textPicture } from '@/client/text-picture';
+  import { explain, UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { decodeImage, encodeCanvas, releaseCanvas, scaleImage } from '@/lib/image/canvas';
+  import { parseRanges } from '@/lib/pdf/ranges';
+  import { isWestern, type Colour, type Picture, type WatermarkOptions } from '@/lib/pdf/stamp';
+
+  const root = find('#watermark-pdf');
+  const preview = createJobPreview(find<HTMLCanvasElement>('[data-preview]', root));
+  let chosen: { file: File; pages: number } | null = null;
+  let logo: Picture | null = null;
+
+  const pagesOf = (data: FormData, total: number) => [...new Set(parseRanges(String(data.get('pages')).trim() || '1-', total).flat())].sort((a, b) => a - b);
+
+  async function readOptions(data: FormData, pages: number[]): Promise<WatermarkOptions> {
+    const hex = String(data.get('colour'));
+    const colour = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as Colour;
+    let mark: WatermarkOptions['mark'];
+    if (data.get('kind') === 'picture') {
+      if (!logo) throw new UserError('Choose a logo or picture first.');
+      mark = { picture: logo };
+    } else {
+      const text = String(data.get('text')).trim();
+      if (!text) throw new UserError('Enter the text of the watermark.');
+      // Large, because the picture may cover the whole page.
+      mark = isWestern(text) ? { text } : { picture: await textPicture(text, { size: 90, weight: 600, colour: hex, tight: true }) };
+    }
+    return {
+      mark,
+      layout: data.get('layout') as WatermarkOptions['layout'],
+      scale: Number(data.get('scale')) / 100,
+      opacity: Number(data.get('opacity')) / 100,
+      colour,
+      pages,
+    };
+  }
+
+  function refresh() {
+    const data = new FormData(tool.form);
+    find('[data-scale]', root).textContent = `${data.get('scale')}%`;
+    find('[data-opacity]', root).textContent = `${data.get('opacity')}%`;
+    for (const part of root.querySelectorAll<HTMLElement>('[data-kind]')) part.hidden = part.dataset.kind !== data.get('kind');
+    tool.clearResult();
+    if (!chosen) return;
+    let page = 1;
+    try {
+      [page] = pagesOf(data, chosen.pages);
+    } catch {
+      /* Shown when the button is pressed. */
+    }
+    preview.update(chosen.file, page, async (bytes) => {
+      // Without a mark the plain page is shown.
+      const options = await readOptions(data, [1]).catch(() => null);
+      return options ? pdfJob<Uint8Array>('watermark', { bytes, options }) : bytes;
+    });
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    onChange([item]) {
+      chosen = item ? { file: item.file, pages: pageCountOf(item) } : null;
+      if (chosen) refresh();
+      else preview.close();
+    },
+    async run({ items: [item], options: data, signal, progress }) {
+      const pages = pagesOf(data, pageCountOf(item));
+      const options = await readOptions(data, pages);
+      const bytes = await readBytes(item.file);
+      const output = await pdfJob<Uint8Array>('watermark', { bytes, options }, { signal, progress, transfer: [bytes] });
+      return {
+        title: 'Your PDF with a watermark is ready',
+        files: [{ name: `${baseName(item.file.name)}-watermark.pdf`, blob: pdfBlob(output), note: `${plural(pages.length, 'page')} marked` }],
+      };
+    },
+  });
+
+  wireFileButton(find('[data-logo]', root), find<HTMLInputElement>('[data-logo-file]', root), async (file) => {
+    try {
+      const image = await decodeImage(file);
+      const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+      const canvas = scaleImage(image, image.width * scale, image.height * scale);
+      const blob = await encodeCanvas(canvas, 'image/png');
+      image.close();
+      releaseCanvas(canvas);
+      logo = { bytes: new Uint8Array(await blob.arrayBuffer()), type: 'png' };
+      find('[data-logo-name]', root).textContent = file.name;
+      refresh();
+    } catch (error) {
+      tool.showError(explain(error));
+    }
+  });
+  tool.form.addEventListener('input', refresh);
+  refresh();
+</script>

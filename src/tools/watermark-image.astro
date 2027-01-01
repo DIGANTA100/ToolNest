@@ -1,0 +1,179 @@
+---
+import FileTool from '@/components/FileTool.astro';
+import { positions } from '@/lib/image/mark';
+
+const names: Record<(typeof positions)[number], string> = {
+  'top-left': 'Top left',
+  top: 'Top centre',
+  'top-right': 'Top right',
+  left: 'Middle left',
+  center: 'Centre',
+  right: 'Middle right',
+  'bottom-left': 'Bottom left',
+  bottom: 'Bottom centre',
+  'bottom-right': 'Bottom right',
+};
+---
+
+<FileTool id="watermark-image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="photos" action="Add to photos" multiple>
+  <div class="preview" slot="stage"><canvas data-preview role="img" aria-label="Preview of the first photo with the watermark"></canvas></div>
+  <fieldset>
+    <legend>What to add</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="kind" value="text" checked /><span>Text</span></label>
+      <label class="choice"><input type="radio" name="kind" value="logo" /><span>Logo or picture</span></label>
+    </div>
+  </fieldset>
+  <div class="fields" data-kind="text">
+    <div class="field">
+      <label for="wi-text">Text</label>
+      <input id="wi-text" name="text" class="input" type="text" maxlength="80" placeholder="Your name or website" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="wi-colour">Colour</label>
+      <input id="wi-colour" name="colour" class="input" type="color" value="#ffffff" />
+    </div>
+  </div>
+  <label class="check" data-kind="text"><input type="checkbox" name="edge" checked /> Add a thin edge, so the text can be read on every background</label>
+  <div class="actions" data-kind="logo" hidden>
+    <button type="button" class="btn" data-logo>Choose the logo</button>
+    <p class="muted" role="status" data-logo-name>JPG, PNG or WebP. A PNG with a clear background looks best.</p>
+  </div>
+  <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-logo-file />
+  <div class="fields">
+    <div class="field">
+      <label for="wi-position">Place</label>
+      <select id="wi-position" name="position" class="select">
+        {positions.map((position) => <option value={position} selected={position === 'bottom-right'}>{names[position]}</option>)}
+        <option value="tiles">Repeated all over</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="wi-scale">Size: <output data-scale></output></label>
+      <input id="wi-scale" name="scale" type="range" min="5" max="100" step="5" value="30" />
+    </div>
+    <div class="field">
+      <label for="wi-opacity">Strength: <output data-opacity></output></label>
+      <input id="wi-opacity" name="opacity" type="range" min="10" max="100" step="5" value="75" />
+    </div>
+  </div>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool, type FileItem } from '@/client/file-tool';
+  import { canSaveWebp, forEachImage, typeOf } from '@/client/image-job';
+  import { wireFileButton } from '@/client/status';
+  import { drawText } from '@/client/text-picture';
+  import { explain, UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+  import { createCanvas, decodeImage, encodeCanvas, extensions, releaseCanvas, scaleImage, type Canvas } from '@/lib/image/canvas';
+  import { drawMark, type MarkOptions } from '@/lib/image/mark';
+
+  const root = find('#watermark-image');
+  const canvas = find<HTMLCanvasElement>('[data-preview]', root);
+  let logo: ImageBitmap | null = null;
+  let sample: { item: FileItem; picture: Canvas } | null = null;
+  let turn = 0;
+
+  async function makeMark(data: FormData): Promise<Canvas | ImageBitmap> {
+    if (data.get('kind') === 'logo') {
+      if (!logo) throw new UserError('Choose a logo or picture first.');
+      return logo;
+    }
+    const text = String(data.get('text')).trim();
+    if (!text) throw new UserError('Type the text first.');
+    return (await drawText(text, { size: 72, weight: 600, colour: String(data.get('colour')), tight: true, edge: data.has('edge') })).canvas;
+  }
+
+  const readOptions = (data: FormData): MarkOptions => ({
+    position: data.get('position') as MarkOptions['position'],
+    scale: Number(data.get('scale')) / 100,
+    opacity: Number(data.get('opacity')) / 100,
+    margin: 0.035,
+  });
+
+  /** Shows the first photo with the current settings. */
+  async function refresh() {
+    const mine = (turn += 1);
+    if (!sample) return;
+    const data = new FormData(tool.form);
+    const { picture } = sample;
+    const mark = await makeMark(data).catch(() => null);
+    if (mine !== turn) return;
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(picture, 0, 0);
+    if (mark) drawMark(context, picture, mark, readOptions(data));
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    thumbnails: true,
+    zipName: 'watermarked-photos.zip',
+    async inspect({ file }) {
+      const image = await decodeImage(file);
+      const facts = `${image.width} × ${image.height} px`;
+      image.close();
+      return facts;
+    },
+    async onChange([item]) {
+      if (item === sample?.item) return;
+      if (sample) releaseCanvas(sample.picture);
+      sample = null;
+      if (!item) return;
+      try {
+        const image = await decodeImage(item.file);
+        const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+        sample = { item, picture: scaleImage(image, image.width * scale, image.height * scale) };
+        image.close();
+        await refresh();
+      } catch (error) {
+        tool.showError(explain(error));
+      }
+    },
+    async run({ items, options, signal, progress }) {
+      const mark = await makeMark(options);
+      const settings = readOptions(options);
+      const files = await forEachImage(items, { signal, progress }, async (item) => {
+        const original = typeOf(item);
+        const type = original === 'image/webp' && !canSaveWebp() ? 'image/png' : original;
+        const image = await decodeImage(item.file);
+        const { canvas: target, context } = createCanvas(image.width, image.height);
+        context.drawImage(image, 0, 0);
+        image.close();
+        drawMark(context, { width: target.width, height: target.height }, mark, settings);
+        const blob = await encodeCanvas(target, type, 0.94);
+        const note = `${target.width} × ${target.height} px`;
+        releaseCanvas(target);
+        return { name: `${baseName(item.file.name)}-watermark.${extensions[type]}`, blob, note };
+      });
+      return { files, title: files.length > 1 ? 'Your photos are ready' : 'Your photo is ready' };
+    },
+  });
+
+  function update() {
+    const data = new FormData(tool.form);
+    for (const part of root.querySelectorAll<HTMLElement>('[data-kind]')) part.hidden = part.dataset.kind !== data.get('kind');
+    find('[data-scale]', root).textContent = `${data.get('scale')}%`;
+    find('[data-opacity]', root).textContent = `${data.get('opacity')}%`;
+    tool.clearResult();
+    void refresh();
+  }
+
+  wireFileButton(find('[data-logo]', root), find<HTMLInputElement>('[data-logo-file]', root), async (file) => {
+    try {
+      const next = await decodeImage(file);
+      logo?.close();
+      logo = next;
+      find('[data-logo-name]', root).textContent = file.name;
+      tool.showError('');
+      update();
+    } catch (error) {
+      tool.showError(explain(error));
+    }
+  });
+  tool.form.addEventListener('input', update);
+  update();
+</script>

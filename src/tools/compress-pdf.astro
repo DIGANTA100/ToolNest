@@ -8,12 +8,12 @@ import FileTool from '@/components/FileTool.astro';
     <div class="choices">
       <label class="choice"><input type="radio" name="level" value="light" /><span>Light<small>Best picture quality</small></span></label>
       <label class="choice"><input type="radio" name="level" value="medium" checked /><span>Medium<small>Good for email</small></span></label>
-      <label class="choice"><input type="radio" name="level" value="strong" /><span>Strong<small>Pages become pictures</small></span></label>
+      <label class="choice"><input type="radio" name="level" value="strong" /><span>Strong<small>Smallest file</small></span></label>
     </div>
   </fieldset>
   <p class="message message-warn" data-strong hidden>
-    Strong mode turns every page into a picture. You can no longer select, search or copy the text, and links and form
-    fields stop working. Use it for scans, or when size is all that matters.
+    Strong mode may turn every page into a picture, if that gives the smallest file. You can then no longer select,
+    search or copy the text, and links and form fields stop working. Use it for scans, or when size is all that matters.
   </p>
 </FileTool>
 
@@ -30,6 +30,7 @@ import FileTool from '@/components/FileTool.astro';
   const levels = {
     light: { quality: 0.8, maxSide: 2400 },
     medium: { quality: 0.62, maxSide: 1500 },
+    strong: { quality: 0.5, maxSide: 1100 },
   };
 
   async function shrinkPictures(bytes: Uint8Array, options: PdfCompressOptions, signal: AbortSignal, progress: Progress) {
@@ -69,15 +70,18 @@ import FileTool from '@/components/FileTool.astro';
     inspect: inspectPdf,
     async run({ items: [{ file }], options, signal, progress }) {
       const level = String(options.get('level'));
-      let output: Uint8Array;
-      let pictures = 0;
+      let { bytes: output, pictures } = await shrinkPictures(
+        await readBytes(file),
+        levels[level as keyof typeof levels],
+        signal,
+        progress,
+      );
+      let flat = false;
       if (level === 'strong') {
-        output = await flatten(file, signal, progress);
-      } else {
-        const bytes = await readBytes(file);
-        const result = await shrinkPictures(bytes, levels[level as keyof typeof levels], signal, progress);
-        output = result.bytes;
-        pictures = result.pictures;
+        // Text takes less space than a picture of it, so drawing the pages doesn't always win.
+        const drawn = await flatten(file, signal, progress);
+        flat = drawn.length < output.length;
+        if (flat) output = drawn;
       }
       // Saving a few bytes is not worth handing over a changed file.
       if (output.length > file.size * 0.98) {
@@ -92,7 +96,11 @@ import FileTool from '@/components/FileTool.astro';
       }
       return {
         title: 'Your PDF is smaller',
-        note: level !== 'strong' && pictures > 0 ? 'The text is unchanged and can still be selected.' : undefined,
+        note: flat
+          ? 'Every page is now a picture, so the text can’t be selected any more.'
+          : pictures > 0
+            ? 'The text is unchanged and can still be selected.'
+            : undefined,
         files: [{ name: `${baseName(file.name)}-compressed.pdf`, blob: pdfBlob(output), before: file.size }],
       };
     },

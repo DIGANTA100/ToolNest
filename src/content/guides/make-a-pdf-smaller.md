@@ -21,7 +21,7 @@ A quick test: try to select a sentence with your mouse. If you can’t, the page
 
 Open Compress PDF and start with **Medium**. It saves the pictures again at a lower quality and leaves the text alone, so you can still select and search it.
 
-If that isn’t enough, there is **Strong**. It turns each page into one picture. That works well for scans, because they are pictures already. For a normal document it has a price: the text can’t be selected or searched any more, and links stop working. Keep your original.
+If that isn’t enough, there is **Strong**. It shrinks the pictures further, or turns each page into one picture if that gives a smaller file. That works well for scans, because they are pictures already. For a normal document it can have a price: the text can’t be selected or searched any more, and links stop working. Keep your original.
 
 ## Fix 2: send only the pages that matter
 

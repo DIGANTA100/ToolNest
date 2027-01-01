@@ -8,12 +8,12 @@ steps:
   - Still too big? Try “Strong”, but read the warning first.
 features:
   - Light and Medium shrink only the pictures, so text stays sharp and selectable.
-  - Strong redraws each page as one picture, which works well for scans.
+  - Strong tries two ways, smaller pictures and whole pages as pictures, and keeps the smaller file.
   - Shows the exact size before and after.
   - Gives you back your original file if it can’t be made smaller.
 limits:
   - A PDF that is mostly text is already small. Light and Medium will change it very little.
-  - Strong removes selectable text, links and form fields for good. Keep your original.
+  - When Strong turns pages into pictures, selectable text, links and form fields are gone for good. Keep your original.
   - Some special picture types, such as print (CMYK) photos and black-and-white fax scans, are left unchanged by Light and Medium.
   - Password-protected files must be unlocked first.
 faq:

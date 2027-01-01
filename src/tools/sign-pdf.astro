@@ -1,0 +1,292 @@
+---
+import '@fontsource/dancing-script/latin-600.css';
+import FileTool from '@/components/FileTool.astro';
+import PageViewer from '@/components/PageViewer.astro';
+---
+
+<FileTool id="sign-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Save signed PDF">
+  <Fragment slot="stage">
+    <div class="maker stack">
+      <fieldset>
+        <legend>1. Make your signature</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="sg-kind" value="draw" checked /><span>Draw</span></label>
+          <label class="choice"><input type="radio" name="sg-kind" value="type" /><span>Type</span></label>
+          <label class="choice"><input type="radio" name="sg-kind" value="picture" /><span>Picture</span></label>
+        </div>
+      </fieldset>
+      <div class="stack-tight" data-kind="draw">
+        <canvas class="pad" width="1200" height="400" role="img" aria-label="Drawing area for your signature. To sign without drawing, choose Type." data-pad></canvas>
+        <p class="field-help">Sign with your finger, a pen or the mouse.</p>
+      </div>
+      <div class="fields" data-kind="type" hidden>
+        <div class="field">
+          <label for="sg-text">Name, initials or date</label>
+          <input id="sg-text" class="input" type="text" maxlength="60" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="sg-font">Letters</label>
+          <select id="sg-font" class="select"><option value="hand">Handwriting</option><option value="plain">Plain</option></select>
+        </div>
+      </div>
+      <div class="actions" data-kind="picture" hidden>
+        <button type="button" class="btn" data-choose>Choose a photo of your signature</button>
+        <label class="check"><input type="checkbox" data-clean checked /> Remove the white paper</label>
+        <p class="muted" role="status" data-chosen></p>
+      </div>
+      <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-picture />
+      <div class="actions ink">
+        <label for="sg-ink">Ink</label>
+        <select id="sg-ink" class="select"><option value="#111827">Black</option><option value="#1d3fa8">Blue</option></select>
+        <button type="button" class="btn btn-primary" data-place>Put on this page</button>
+        <button type="button" class="btn btn-quiet" data-wipe>Clear</button>
+      </div>
+      <p class="message message-error" role="alert" data-maker-error hidden></p>
+    </div>
+    <div class="stack-tight">
+      <p class="step">2. Move it to the right place</p>
+      <p class="field-help">Drag it, or pull the round handle to change its size. You can add more, also on other pages.</p>
+      <PageViewer label="Page to sign" />
+      <div class="actions"><button type="button" class="btn btn-small" data-repeat hidden>Copy to every page</button></div>
+    </div>
+  </Fragment>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { createPageViewer } from '@/client/page-viewer';
+  import { inspectPdf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { createPlacer } from '@/client/placer';
+  import { wireFileButton } from '@/client/status';
+  import { drawText } from '@/client/text-picture';
+  import { explain, UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { createCanvas, decodeImage, encodeCanvas, releaseCanvas, scaleImage, type Canvas, type Context } from '@/lib/image/canvas';
+  import { inkOnly, trimBox } from '@/lib/image/ink';
+
+  const root = find('#sign-pdf');
+  const pad = find<HTMLCanvasElement>('[data-pad]', root);
+  const brush = pad.getContext('2d')!;
+  const ink = find<HTMLSelectElement>('#sg-ink');
+  const typed = find<HTMLInputElement>('#sg-text');
+  const makerError = find('[data-maker-error]', root);
+  const repeat = find('[data-repeat]', root);
+  const pictures: { url: string; bytes: Uint8Array }[] = [];
+  let photo: File | null = null;
+  /** Width divided by height of every page. */
+  let pageShapes: Promise<number[]> = Promise.resolve([]);
+
+  const kind = () => root.querySelector<HTMLInputElement>('input[name="sg-kind"]:checked')!.value;
+
+  /* Drawing. The line is stored, so a new ink colour also changes it. */
+  let strokes: [number, number][][] = [];
+
+  function redraw() {
+    brush.clearRect(0, 0, pad.width, pad.height);
+    brush.strokeStyle = ink.value;
+    brush.fillStyle = ink.value;
+    brush.lineWidth = 7;
+    brush.lineCap = 'round';
+    brush.lineJoin = 'round';
+    for (const points of strokes) {
+      const [first] = points;
+      brush.beginPath();
+      if (points.length === 1) {
+        brush.arc(...first, 4.5, 0, Math.PI * 2);
+        brush.fill();
+        continue;
+      }
+      brush.moveTo(...first);
+      for (let index = 1; index < points.length - 1; index += 1) {
+        // Curves through the middle of two points make a smooth line.
+        const [x, y] = points[index];
+        const [nextX, nextY] = points[index + 1];
+        brush.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2);
+      }
+      brush.lineTo(...points.at(-1)!);
+      brush.stroke();
+    }
+  }
+
+  pad.addEventListener('pointerdown', (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    pad.setPointerCapture(down.pointerId);
+    const box = pad.getBoundingClientRect();
+    const point = (event: PointerEvent): [number, number] => [((event.clientX - box.left) * pad.width) / box.width, ((event.clientY - box.top) * pad.height) / box.height];
+    const stroke = [point(down)];
+    strokes.push(stroke);
+    redraw();
+    const move = (event: PointerEvent) => {
+      const all = event.getCoalescedEvents?.() ?? [];
+      for (const part of all.length > 0 ? all : [event]) stroke.push(point(part));
+      redraw();
+    };
+    const end = () => {
+      pad.removeEventListener('pointermove', move);
+      pad.removeEventListener('pointerup', end);
+      pad.removeEventListener('pointercancel', end);
+    };
+    pad.addEventListener('pointermove', move);
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+  });
+
+  async function make(): Promise<Canvas> {
+    if (kind() === 'draw') {
+      if (strokes.length === 0) throw new UserError('Draw your signature first.');
+      return pad;
+    }
+    if (kind() === 'type') {
+      const text = typed.value.trim();
+      if (!text) throw new UserError('Type your name first.');
+      const hand = find<HTMLSelectElement>('#sg-font').value === 'hand';
+      const family = hand ? "'Dancing Script', 'Hind Siliguri'" : "'Hind Siliguri'";
+      return (await drawText(text, { size: 60, weight: hand ? 600 : 400, family, colour: ink.value, tight: true })).canvas;
+    }
+    if (!photo) throw new UserError('Choose a picture first.');
+    const image = await decodeImage(photo);
+    const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+    const canvas = scaleImage(image, image.width * scale, image.height * scale);
+    image.close();
+    if (find<HTMLInputElement>('[data-clean]', root).checked) {
+      const context = canvas.getContext('2d') as Context;
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      inkOnly(pixels.data);
+      context.putImageData(pixels, 0, 0);
+    }
+    return canvas;
+  }
+
+  /** Cuts off the empty edges, so the frame fits the signature. */
+  function trim(source: Canvas): Canvas {
+    const context = source.getContext('2d') as Context;
+    const box = trimBox(context.getImageData(0, 0, source.width, source.height).data, source.width, source.height);
+    if (!box) throw new UserError('This picture looks empty. Use a dark pen on white paper, or switch off “Remove the white paper”.');
+    const { canvas, context: target } = createCanvas(box.width, box.height);
+    target.drawImage(source, -box.x, -box.y);
+    return canvas;
+  }
+
+  const viewer = createPageViewer(root, { onShow: (page) => (placer.show(page), offerRepeat()) });
+  const placer = createPlacer(viewer.layer, { source: (picture) => pictures[picture].url, onChange: update });
+
+  function offerRepeat() {
+    repeat.hidden = viewer.total < 2 || placer.countOn(viewer.page) === 0;
+  }
+
+  function update() {
+    offerRepeat();
+    tool.clearResult();
+    tool.showError('');
+  }
+
+  function forget() {
+    placer.clear();
+    for (const { url } of pictures.splice(0)) URL.revokeObjectURL(url);
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    onChange([item]) {
+      forget();
+      viewer.close();
+      if (!item) return;
+      pageShapes = viewer.open(item.file).then(async (pdf) => {
+        const shapes: number[] = [];
+        for (let number = 1; number <= (pdf?.numPages ?? 0); number += 1) {
+          const { width, height } = (await pdf!.getPage(number)).getViewport({ scale: 1 });
+          shapes.push(width / height);
+        }
+        return shapes;
+      });
+      pageShapes.catch((error) => tool.showError(explain(error)));
+    },
+    async run({ items: [item], signal, progress }) {
+      if (placer.count === 0) throw new UserError('Put your signature on a page first.');
+      const shapes = await pageShapes;
+      const bytes = await readBytes(item.file);
+      const payload = {
+        bytes,
+        pictures: pictures.map((picture) => ({ bytes: picture.bytes, type: 'png' })),
+        placements: placer.placements((page) => shapes[page - 1]),
+      };
+      const output = await pdfJob<Uint8Array>('placePictures', payload, { signal, progress, transfer: [bytes] });
+      return {
+        title: 'Your signed PDF is ready',
+        files: [{ name: `${baseName(item.file.name)}-signed.pdf`, blob: pdfBlob(output), note: `${plural(payload.placements.length, 'signature')} added` }],
+      };
+    },
+  });
+
+  find('[data-place]', root).addEventListener('click', async () => {
+    makerError.hidden = true;
+    try {
+      const source = await make();
+      const cut = trim(source);
+      const blob = await encodeCanvas(cut, 'image/png');
+      const shape = cut.width / cut.height;
+      releaseCanvas(cut);
+      if (source !== pad) releaseCanvas(source);
+      const number = pictures.push({ url: URL.createObjectURL(blob), bytes: new Uint8Array(await blob.arrayBuffer()) }) - 1;
+      // About the size of a signature on paper. Tall pictures start narrower.
+      placer.add(number, shape, Math.min(0.32, 0.12 * shape));
+    } catch (error) {
+      makerError.textContent = explain(error);
+      makerError.hidden = false;
+    }
+  });
+  find('[data-wipe]', root).addEventListener('click', () => {
+    strokes = [];
+    typed.value = '';
+    photo = null;
+    find('[data-chosen]', root).textContent = '';
+    redraw();
+  });
+  repeat.addEventListener('click', () => placer.repeat(viewer.total));
+  ink.addEventListener('change', redraw);
+  for (const input of root.querySelectorAll('input[name="sg-kind"]')) {
+    input.addEventListener('change', () => {
+      for (const part of root.querySelectorAll<HTMLElement>('[data-kind]')) part.hidden = part.dataset.kind !== kind();
+      makerError.hidden = true;
+    });
+  }
+  wireFileButton(find('[data-choose]', root), find<HTMLInputElement>('[data-picture]', root), (file) => {
+    photo = file;
+    find('[data-chosen]', root).textContent = file.name;
+  });
+</script>
+
+<style>
+  .maker {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  .pad {
+    width: 100%;
+    max-width: 640px;
+    aspect-ratio: 3;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .ink,
+  .actions {
+    align-items: center;
+  }
+
+  .ink .select {
+    width: auto;
+  }
+
+  .step {
+    font-weight: 600;
+  }
+</style>

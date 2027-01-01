@@ -13,3 +13,4 @@
 *.xlsx binary
 *.woff2 binary
 *.wasm binary
+*.onnx binary

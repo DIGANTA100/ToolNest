@@ -50,13 +50,73 @@ Tools ship in waves. A tool is listed on the site only once it is finished and t
 
 ## Second wave
 
-- PDF: page numbers, watermark, sign, protect, unlock, text and image extraction, form filling
-- Image: ID photos, background removal, watermark, metadata removal, color picker
-- Document: text editor, Word viewer, Markdown editor, OCR in English and Bangla
-- Data: CSV, Excel and JSON conversion, CSV viewer
-- Calculators: BMI, loan, GPA, discount and VAT, tip
-- Developer: Base64, URL encoding, UUID, hashing, timestamps, regex tester, JWT decoder
-- Utility: QR and barcode scanner, barcode generator, timers, time zone converter
+**PDF**
+
+- [ ] Page numbers
+- [ ] Watermark
+- [ ] Sign
+- [ ] Protect
+- [ ] Unlock
+- [ ] Extract text
+- [ ] Extract images
+- [ ] Fill forms
+
+**Image**
+
+- [ ] ID and passport photo
+- [ ] Watermark and text
+- [ ] Meme maker
+- [ ] Blur or pixelate
+- [ ] Remove photo metadata
+- [ ] Color picker
+- [ ] Background remover
+
+**Text and documents**
+
+- [x] Clean text
+- [ ] Text editor
+- [ ] Word viewer
+- [ ] Markdown editor
+- [ ] OCR in English and Bangla
+
+**Data**
+
+- [x] CSV to Excel
+- [x] Excel to CSV
+- [x] CSV to JSON
+- [x] JSON to CSV
+- [x] CSV viewer
+
+**Calculators**
+
+- [x] BMI
+- [x] Loan
+- [x] GPA
+- [x] Discount and VAT
+- [x] Tip
+
+**Developer**
+
+- [x] Base64
+- [x] URL encoding
+- [x] UUID
+- [x] Hashing
+- [x] Timestamps
+- [x] Color converter
+- [x] Regex tester
+- [x] JWT decoder
+- [x] Lorem ipsum
+- [x] Code minifier
+
+**Utility**
+
+- [x] QR and barcode scanner
+- [x] Barcode generator
+- [x] Stopwatch
+- [x] Countdown timer
+- [x] Time zone converter
+- [x] Random number and name picker
+- [x] Typing speed test
 
 ## Later
 

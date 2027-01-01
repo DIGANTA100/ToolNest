@@ -8,12 +8,13 @@ Free online tools for PDFs, pictures, text, calculators and more. No sign-up, an
 
 | Group | Tools |
 | --- | --- |
-| PDF | Merge, split, compress, organize, rotate, images to PDF, PDF to JPG or PNG |
-| Image | Compress, convert, resize, crop, HEIC to JPG |
-| Text | Word counter, case converter, compare text |
-| Calculators | Age, date difference, percentage, unit converter |
-| Developer | JSON formatter, password generator |
-| Utility | QR code generator |
+| PDF | Merge PDF, Split PDF, Compress PDF, Organize PDF pages, Rotate PDF, Images to PDF, PDF to JPG or PNG |
+| Image | Compress Image, Convert Image, Resize Image, Crop Image, HEIC to JPG |
+| Text and documents | Word Counter, Case Converter, Compare Text, Clean Up Lines |
+| Data | CSV to Excel, Excel to CSV, CSV to JSON, JSON to CSV, CSV Viewer |
+| Calculators | Age Calculator, Date Difference, Percentage Calculator, Unit Converter, BMI Calculator, Loan Calculator, GPA Calculator, Discount and VAT Calculator, Tip Calculator |
+| Developer | JSON Formatter, Password Generator, Base64 Encoder and Decoder, URL Encoder and Decoder, UUID Generator, Hash Generator, Timestamp Converter, Color Converter, Regex Tester, JWT Decoder, Lorem Ipsum Generator, Code Minifier |
+| Utility | QR Code Generator, QR and Barcode Scanner, Barcode Generator, Stopwatch, Countdown Timer, Time Zone Converter, Random Number and Name Picker, Typing Speed Test |
 
 What comes next is in the [roadmap](docs/ROADMAP.md). The current state and known problems are in [PROGRESS.md](PROGRESS.md).
 

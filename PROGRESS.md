@@ -5,7 +5,7 @@ Live at https://toolnest.drama-reels-site.workers.dev
 ## Done
 
 - Site structure, design, light and dark themes, search, recently used tools
-- 22 launch tools: 7 PDF, 5 image, 3 text, 4 calculators, 2 developer, 1 utility
+- 50 tools: 7 PDF, 5 image, 4 text and document, 5 data, 9 calculator, 12 developer, 8 utility
 - About, contact, privacy, terms, disclaimer, cookies and credits pages
 - Three guides, sitemap, robots.txt, structured data, link preview pictures
 - Unit tests, browser tests and accessibility tests
@@ -13,7 +13,6 @@ Live at https://toolnest.drama-reels-site.workers.dev
 
 ## Pending
 
-- Review of the legal pages by the site owner
 - Contact email address (`contactEmail` in `src/data/site.ts`)
 - Automatic deployment when `main` changes. Until then, run `npm run deploy`.
 - Custom domain, then Search Console. Change the address in `astro.config.mjs` when the domain is ready.

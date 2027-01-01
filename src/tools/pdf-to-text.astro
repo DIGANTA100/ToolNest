@@ -1,0 +1,85 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="pdf-to-text" accept=".pdf,application/pdf" subject="a PDF" action="Get the text">
+  <div class="field">
+    <label for="pt-pages">Pages</label>
+    <input id="pt-pages" name="pages" class="input" placeholder="All pages" autocomplete="off" aria-describedby="pt-help" />
+    <p class="field-help" id="pt-help">Leave empty for every page, or enter some, such as 1-3, 7.</p>
+  </div>
+  <label class="check"><input type="checkbox" name="marks" /> Write the page number above the text of each page</label>
+</FileTool>
+<div class="stack output" data-output hidden>
+  <div class="field">
+    <label for="pt-text">Text of the PDF</label>
+    <textarea id="pt-text" class="textarea" readonly></textarea>
+  </div>
+  <div class="actions"><button type="button" class="btn" data-copy="#pt-text">Copy the text</button></div>
+</div>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { inspectPdf, pageCountOf, readBytes } from '@/client/pdf-job';
+  import { openPdf } from '@/client/pdf-view';
+  import { UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { parseRanges } from '@/lib/pdf/ranges';
+  import { joinText, type TextPiece } from '@/lib/pdf/text';
+
+  const output = find('[data-output]');
+  const field = find<HTMLTextAreaElement>('#pt-text');
+  const tool = createFileTool(find('#pdf-to-text'), {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    onChange: () => (output.hidden = true),
+    async run({ items: [item], options, signal, progress }) {
+      output.hidden = true;
+      const pages = [...new Set(parseRanges(String(options.get('pages')).trim() || '1-', pageCountOf(item)).flat())];
+      const pdf = await openPdf(await readBytes(item.file));
+      const parts: string[] = [];
+      let empty = 0;
+      try {
+        for (const [index, number] of pages.entries()) {
+          signal.throwIfAborted();
+          progress(index / pages.length, `Reading page ${index + 1} of ${pages.length}`);
+          const page = await pdf.getPage(number);
+          const { items } = await page.getTextContent();
+          const text = joinText(items.filter((piece): piece is Extract<typeof piece, TextPiece> => 'str' in piece));
+          page.cleanup();
+          if (!text) empty += 1;
+          parts.push(options.has('marks') ? `--- Page ${number} ---\n${text}` : text);
+        }
+      } finally {
+        void pdf.loadingTask.destroy();
+      }
+      if (empty === pages.length) {
+        throw new UserError('There is no text in these pages. They are probably scans, which are pictures of text.');
+      }
+      const text = parts.filter(Boolean).join('\n\n');
+      field.value = text;
+      output.hidden = false;
+      return {
+        title: 'The text is ready',
+        note: empty > 0 ? `${plural(empty, 'page')} without text, probably scanned.` : undefined,
+        files: [{ name: `${baseName(item.file.name)}.txt`, blob: new Blob(['﻿', text], { type: 'text/plain' }), note: plural(text.length, 'character') }],
+      };
+    },
+  });
+  tool.form.addEventListener('input', () => {
+    tool.clearResult();
+    output.hidden = true;
+  });
+  wireCopyButtons();
+</script>
+
+<style>
+  .output {
+    margin-top: 20px;
+  }
+
+  .textarea {
+    min-height: 300px;
+  }
+</style>

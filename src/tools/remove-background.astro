@@ -1,0 +1,261 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="remove-background" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="a picture" action="Remove the background">
+  <div class="stack-tight" slot="stage" data-stage hidden>
+    <div class="cutout-stage"><canvas data-canvas role="img" aria-label="Your picture without the background"></canvas></div>
+    <fieldset>
+      <legend>Correct it with the brush</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="brush" value="erase" checked /><span>Erase</span></label>
+        <label class="choice"><input type="radio" name="brush" value="restore" /><span>Bring back</span></label>
+      </div>
+    </fieldset>
+    <div class="brush-row">
+      <label for="rb-size">Brush size</label>
+      <input id="rb-size" type="range" min="1" max="20" value="6" />
+      <button type="button" class="btn btn-small" data-undo disabled>Undo</button>
+    </div>
+  </div>
+  <fieldset>
+    <legend>New background</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="background" value="none" checked /><span>Transparent<small>PNG file</small></span></label>
+      <label class="choice"><input type="radio" name="background" value="colour" /><span>One colour<small>JPG file</small></span></label>
+    </div>
+  </fieldset>
+  <div class="field" data-colour hidden>
+    <label for="rb-colour">Colour</label>
+    <input id="rb-colour" name="colour" class="input" type="color" value="#ffffff" />
+  </div>
+  <p class="field-help" data-first>The first use downloads the program, about 9 MB. Your picture is not uploaded.</p>
+</FileTool>
+
+<script>
+  import { findSubject } from '@/client/cutout-job';
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+  import { createCanvas, decodeImage, encodeCanvas, releaseCanvas, scaleImage, type Canvas, type Context } from '@/lib/image/canvas';
+
+  interface Stroke {
+    restore: boolean;
+    width: number;
+    points: { x: number; y: number }[];
+  }
+
+  const root = find('#remove-background');
+  const stage = find('[data-stage]', root);
+  const canvas = find<HTMLCanvasElement>('[data-canvas]', root);
+  const undo = find<HTMLButtonElement>('[data-undo]', root);
+  const size = find<HTMLInputElement>('#rb-size', root);
+  const button = find('[data-run]', root);
+
+  let picture: ImageBitmap | null = null;
+  /** A smaller copy for the preview. The mask has the same size. */
+  let sample: Canvas | null = null;
+  /** What the model found, and the same with the strokes of the brush. */
+  let found: Canvas | null = null;
+  let mask: Canvas | null = null;
+  let strokes: Stroke[] = [];
+
+  const restoring = () => find<HTMLInputElement>('input[name="brush"]:checked', root).value === 'restore';
+
+  function paint(stroke: Stroke) {
+    const context = mask!.getContext('2d') as Context;
+    context.globalCompositeOperation = stroke.restore ? 'source-over' : 'destination-out';
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.lineWidth = stroke.width;
+    context.beginPath();
+    context.moveTo(stroke.points[0].x, stroke.points[0].y);
+    for (const { x, y } of stroke.points) context.lineTo(x, y);
+    context.stroke();
+  }
+
+  /** Starts again from what the model found, for undo. */
+  function repaint() {
+    const context = mask!.getContext('2d') as Context;
+    context.globalCompositeOperation = 'copy';
+    context.drawImage(found!, 0, 0);
+    strokes.forEach(paint);
+  }
+
+  /** The subject on the chosen background. `source` and the result have the same size. */
+  function compose(context: Context, source: ImageBitmap | Canvas, colour: string | null) {
+    const { width, height } = context.canvas;
+    context.globalCompositeOperation = 'copy';
+    context.drawImage(source, 0, 0, width, height);
+    context.globalCompositeOperation = 'destination-in';
+    context.drawImage(mask!, 0, 0, width, height);
+    context.globalCompositeOperation = 'destination-over';
+    if (colour) {
+      context.fillStyle = colour;
+      context.fillRect(0, 0, width, height);
+    }
+  }
+
+  const colour = () => {
+    const data = new FormData(tool.form);
+    return data.get('background') === 'colour' ? String(data.get('colour')) : null;
+  };
+
+  function draw() {
+    if (!sample || !mask) return;
+    const context = canvas.getContext('2d')!;
+    compose(context, sample, colour());
+    if (restoring()) {
+      // Shows what can be brought back.
+      context.globalCompositeOperation = colour() ? 'source-over' : 'destination-over';
+      context.globalAlpha = colour() ? 0.25 : 0.35;
+      context.drawImage(sample, 0, 0);
+      context.globalAlpha = 1;
+    }
+    undo.disabled = strokes.length === 0;
+  }
+
+  let waiting = 0;
+  const drawSoon = () => {
+    cancelAnimationFrame(waiting);
+    waiting = requestAnimationFrame(draw);
+  };
+
+  function forget() {
+    for (const old of [found, mask]) if (old) releaseCanvas(old);
+    found = mask = null;
+    strokes = [];
+    stage.hidden = true;
+    button.textContent = 'Remove the background';
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    thumbnails: true,
+    async inspect({ file }) {
+      const next = await decodeImage(file);
+      picture?.close();
+      picture = next;
+      return `${next.width} × ${next.height} px`;
+    },
+    onChange([item]) {
+      forget();
+      if (sample) releaseCanvas(sample);
+      sample = null;
+      if (!item || !picture) return;
+      const scale = Math.min(1, 1400 / Math.max(picture.width, picture.height));
+      sample = scaleImage(picture, picture.width * scale, picture.height * scale);
+    },
+    async run({ items: [item], signal, progress }) {
+      if (!picture || !sample) throw new UserError('Choose a picture first.');
+      if (!mask) {
+        const { width, height } = sample;
+        const solid = await findSubject(sample, { signal, progress });
+        signal.throwIfAborted();
+        const pixels = new ImageData(width, height);
+        for (let i = 0; i < solid.length; i += 1) pixels.data[i * 4 + 3] = solid[i];
+        const first = createCanvas(width, height);
+        first.context.putImageData(pixels, 0, 0);
+        found = first.canvas;
+        mask = createCanvas(width, height).canvas;
+        canvas.width = width;
+        canvas.height = height;
+        repaint();
+        draw();
+        stage.hidden = false;
+        find('[data-first]', root).hidden = true;
+        button.textContent = 'Save the picture';
+      }
+      const fill = colour();
+      const target = createCanvas(picture.width, picture.height);
+      compose(target.context, picture, fill);
+      const type = fill ? 'image/jpeg' : 'image/png';
+      const blob = await encodeCanvas(target.canvas, type, 0.94);
+      releaseCanvas(target.canvas);
+      return {
+        title: 'The background is gone',
+        note: strokes.length ? undefined : 'Look at the edges. You can correct mistakes with the brush and save the picture again.',
+        files: [{ name: `${baseName(item.file.name)}-cutout.${fill ? 'jpg' : 'png'}`, blob }],
+      };
+    },
+  });
+
+  canvas.addEventListener('pointerdown', (down) => {
+    if (!mask || down.button !== 0) return;
+    down.preventDefault();
+    const box = canvas.getBoundingClientRect();
+    const scale = canvas.width / box.width;
+    const point = (event: PointerEvent) => ({ x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale });
+    const width = (Number(size.value) / 100) * Math.max(canvas.width, canvas.height);
+    const stroke: Stroke = { restore: restoring(), width, points: [point(down)] };
+    strokes.push(stroke);
+    const add = () => {
+      // Only the newest piece, so that long strokes stay fast.
+      paint({ ...stroke, points: stroke.points.slice(-2) });
+      drawSoon();
+    };
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== down.pointerId) return;
+      stroke.points.push(point(event));
+      add();
+    };
+    const end = (event: PointerEvent) => {
+      if (event.pointerId !== down.pointerId) return;
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', end);
+      canvas.removeEventListener('pointercancel', end);
+    };
+    canvas.setPointerCapture(down.pointerId);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    tool.clearResult();
+    add();
+  });
+
+  undo.addEventListener('click', () => {
+    strokes.pop();
+    repaint();
+    tool.clearResult();
+    draw();
+  });
+  stage.addEventListener('change', draw);
+  tool.form.addEventListener('input', () => {
+    find('[data-colour]', root).hidden = !colour();
+    tool.clearResult();
+    draw();
+  });
+</script>
+
+<style is:global>
+  #remove-background .cutout-stage {
+    display: grid;
+    justify-items: center;
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+    line-height: 0;
+  }
+
+  /* The squares show which parts are transparent. */
+  #remove-background .cutout-stage canvas {
+    max-width: 100%;
+    max-height: 66vh;
+    background: repeating-conic-gradient(#d3dadb 0 25%, #fff 0 50%) 0 0 / 20px 20px;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  #remove-background .brush-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  #remove-background .brush-row input {
+    flex: 1 1 140px;
+    max-width: 320px;
+  }
+</style>

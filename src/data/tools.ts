@@ -261,7 +261,7 @@ const registry: Tool[] = [
     icon: 'IdCard',
     status: 'live',
     popular: true,
-    related: ['crop-image', 'compress-image', 'resize-image'],
+    related: ['remove-background', 'crop-image', 'compress-image'],
   },
   {
     id: 'watermark-image',
@@ -329,6 +329,18 @@ const registry: Tool[] = [
     status: 'live',
     popular: true,
     related: ['pdf-to-text', 'compress-image', 'word-counter'],
+  },
+  {
+    id: 'remove-background',
+    name: 'Background Remover',
+    category: 'image',
+    slug: 'remove-background',
+    description: 'Cut out a person, animal or object and make the background transparent.',
+    keywords: ['remove bg', 'transparent background', 'cut out', 'png', 'product photo', 'white background', 'erase background'],
+    icon: 'Eraser',
+    status: 'live',
+    popular: true,
+    related: ['crop-image', 'id-photo', 'resize-image'],
   },
   {
     id: 'word-counter',

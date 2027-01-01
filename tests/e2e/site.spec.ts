@@ -43,6 +43,9 @@ test('every page in the sitemap works and has its own title and description', as
     await expect(page.locator('h1')).toHaveCount(1);
     const ids = await page.locator('[id]').evaluateAll((all) => all.map((node) => node.id));
     expect(ids.filter((id, index) => ids.indexOf(id) !== index), `repeated id on ${path}`).toEqual([]);
+    // An attribute such as multiple="false" still means "multiple".
+    const wrong = await page.locator('[multiple="false"], [hidden="false"], [disabled="false"], [checked="false"], [selected="false"]').count();
+    expect(wrong, `attribute set to false on ${path}`).toBe(0);
     expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toContain(path);
     for (const href of await page.locator('a[href^="/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))) {
       links.add(href);

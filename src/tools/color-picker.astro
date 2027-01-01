@@ -1,0 +1,266 @@
+<div class="stack" id="color-picker">
+  <div class="dropzone start" data-start>
+    <button type="button" class="btn btn-primary" data-open>Choose a picture</button>
+    <p class="muted">You can also drop or paste it here.</p>
+  </div>
+  <input type="file" accept="image/*" hidden data-file />
+  <p class="message message-error" role="alert" data-error hidden></p>
+  <div class="stack" data-view hidden>
+    <div class="picture">
+      <div class="sheet">
+        <canvas tabindex="0" role="application" aria-label="Your picture. Click or use the arrow keys to choose a point." data-canvas></canvas>
+        <span class="mark" aria-hidden="true" data-mark></span>
+      </div>
+    </div>
+  </div>
+  <div class="now" data-result hidden>
+    <canvas width="110" height="110" class="loupe" aria-hidden="true" data-loupe hidden></canvas>
+    <span class="swatch" data-swatch></span>
+    <strong role="status" data-hex></strong>
+  </div>
+  <div class="stack" data-view hidden>
+    <div class="fields">
+      <div class="field">
+        <label for="cp-sample">Read</label>
+        <select id="cp-sample" class="select">
+          <option value="1">One pixel, exact</option>
+          <option value="5" selected>Average of 5 × 5 pixels</option>
+          <option value="21">Average of 21 × 21 pixels</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <h3 id="cp-palette">Main colours of the picture</h3>
+      <div class="swatches" role="group" aria-labelledby="cp-palette" data-palette></div>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" data-screen hidden>Pick a colour from the screen</button>
+    <button type="button" class="btn btn-quiet" data-another hidden>Choose another picture</button>
+  </div>
+  <div class="value-list" data-values hidden></div>
+</div>
+
+<script>
+  import { colourRows } from '@/client/colour-rows';
+  import { el, find } from '@/client/dom';
+  import { wireFileButton } from '@/client/status';
+  import { toHex, type Rgb } from '@/lib/color';
+  import { explain } from '@/lib/errors';
+  import { createCanvas, decodeImage, releaseCanvas } from '@/lib/image/canvas';
+  import { averageAt, findPalette } from '@/lib/image/palette';
+
+  const root = find('#color-picker');
+  const canvas = find<HTMLCanvasElement>('[data-canvas]', root);
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  const mark = find('[data-mark]', root);
+  const loupe = find<HTMLCanvasElement>('[data-loupe]', root);
+  const sample = find<HTMLSelectElement>('#cp-sample');
+  const errorBox = find('[data-error]', root);
+  let point = { x: 0, y: 0 };
+
+  function show(colour: Rgb) {
+    const solid = { ...colour, a: 1 };
+    find('[data-result]', root).hidden = false;
+    find('[data-swatch]', root).style.background = toHex(solid);
+    find('[data-hex]', root).textContent = toHex(solid);
+    const values = find('[data-values]', root);
+    values.hidden = false;
+    values.replaceChildren(...colourRows(solid));
+  }
+
+  function choose(x: number, y: number) {
+    point = { x: Math.min(Math.max(Math.floor(x), 0), canvas.width - 1), y: Math.min(Math.max(Math.floor(y), 0), canvas.height - 1) };
+    const side = Number(sample.value);
+    const half = (side - 1) / 2;
+    // Near the edge the square is cut off instead of counting empty pixels.
+    const left = Math.max(0, point.x - half);
+    const top = Math.max(0, point.y - half);
+    const width = Math.min(canvas.width, point.x + half + 1) - left;
+    const height = Math.min(canvas.height, point.y + half + 1) - top;
+    show(averageAt(context.getImageData(left, top, width, height).data));
+    mark.hidden = false;
+    mark.style.left = `${((point.x + 0.5) / canvas.width) * 100}%`;
+    mark.style.top = `${((point.y + 0.5) / canvas.height) * 100}%`;
+
+    loupe.hidden = false;
+    const zoom = loupe.getContext('2d')!;
+    zoom.imageSmoothingEnabled = false;
+    zoom.fillStyle = '#ffffff';
+    zoom.fillRect(0, 0, 110, 110);
+    zoom.drawImage(canvas, point.x - 5, point.y - 5, 11, 11, 0, 0, 110, 110);
+    zoom.strokeStyle = '#000000';
+    zoom.strokeRect(50.5, 50.5, 9, 9);
+    zoom.strokeStyle = '#ffffff';
+    zoom.strokeRect(49.5, 49.5, 11, 11);
+  }
+
+  async function open(file: Blob) {
+    errorBox.hidden = true;
+    try {
+      const image = await decodeImage(file);
+      // Phones can't hold very large canvases, and a colour doesn't need them.
+      const scale = Math.min(1, 4000 / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const reduce = Math.min(1, 160 / Math.max(image.width, image.height));
+      const small = createCanvas(image.width * reduce, image.height * reduce);
+      // Without smoothing, so that only colours of the picture itself are counted.
+      small.context.imageSmoothingEnabled = false;
+      small.context.drawImage(image, 0, 0, small.canvas.width, small.canvas.height);
+      image.close();
+      const pixels = small.context.getImageData(0, 0, small.canvas.width, small.canvas.height).data;
+      releaseCanvas(small.canvas);
+      find('[data-palette]', root).replaceChildren(
+        ...findPalette(pixels, 8).map(({ colour, share }) => {
+          const hex = toHex(colour);
+          const button = el('button', { type: 'button', class: 'tile', 'aria-label': `${hex}, ${Math.max(1, Math.round(share * 100))}% of the picture`, click: () => usePalette(colour) }, el('span', {}), hex);
+          button.querySelector('span')!.style.background = hex;
+          return button;
+        }),
+      );
+      find('[data-start]', root).hidden = true;
+      for (const part of root.querySelectorAll<HTMLElement>('[data-view]')) part.hidden = false;
+      find('[data-another]', root).hidden = false;
+      choose(canvas.width / 2, canvas.height / 2);
+    } catch (error) {
+      errorBox.textContent = explain(error);
+      errorBox.hidden = false;
+    }
+  }
+
+  function usePalette(colour: Rgb) {
+    show(colour);
+    mark.hidden = true;
+    loupe.hidden = true;
+  }
+
+  const input = find<HTMLInputElement>('[data-file]', root);
+  wireFileButton(find('[data-open]', root), input, open, { target: root });
+  find('[data-another]', root).addEventListener('click', () => input.click());
+  document.addEventListener('paste', (event) => {
+    const file = [...(event.clipboardData?.files ?? [])].find(({ type }) => type.startsWith('image/'));
+    if (file) void open(file);
+  });
+
+  canvas.addEventListener('pointerdown', (down) => {
+    if (down.button !== 0) return;
+    const pick = (event: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      choose(((event.clientX - box.left) * canvas.width) / box.width, ((event.clientY - box.top) * canvas.height) / box.height);
+    };
+    canvas.setPointerCapture(down.pointerId);
+    pick(down);
+    const end = () => {
+      canvas.removeEventListener('pointermove', pick);
+      canvas.removeEventListener('pointerup', end);
+      canvas.removeEventListener('pointercancel', end);
+    };
+    canvas.addEventListener('pointermove', pick);
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+  });
+  canvas.addEventListener('keydown', (event) => {
+    const step = event.shiftKey ? 20 : 1;
+    const directions: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const direction = directions[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    choose(point.x + direction[0], point.y + direction[1]);
+  });
+  sample.addEventListener('change', () => choose(point.x, point.y));
+
+  // Only some browsers on computers can read colours from the whole screen.
+  interface Dropper {
+    open(): Promise<{ sRGBHex: string }>;
+  }
+  const { EyeDropper } = window as unknown as { EyeDropper?: new () => Dropper };
+  if (EyeDropper) {
+    const button = find('[data-screen]', root);
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try {
+        const { sRGBHex } = await new EyeDropper().open();
+        const [r, g, b] = [1, 3, 5].map((at) => parseInt(sRGBHex.slice(at, at + 2), 16));
+        usePalette({ r, g, b, a: 1 });
+      } catch {
+        /* The visitor pressed Escape. */
+      }
+    });
+  }
+</script>
+
+<style is:global>
+  #color-picker .picture {
+    display: grid;
+    justify-items: center;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+  }
+
+  #color-picker .sheet {
+    position: relative;
+    line-height: 0;
+  }
+
+  #color-picker .sheet canvas {
+    max-width: 100%;
+    max-height: 62vh;
+    cursor: crosshair;
+    touch-action: pinch-zoom;
+  }
+
+  #color-picker .mark {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #06262a;
+    pointer-events: none;
+  }
+
+  #color-picker .swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  #color-picker .tile {
+    display: grid;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+
+  #color-picker .tile span {
+    height: 44px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  }
+
+  #color-picker .now:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 1.3rem;
+  }
+
+  #color-picker .loupe,
+  #color-picker [data-swatch] {
+    width: 82px;
+    height: 82px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+</style>

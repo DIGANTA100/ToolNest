@@ -1,0 +1,263 @@
+---
+import { delimiters } from '@/lib/data/csv';
+---
+
+<div class="stack" id="csv-viewer">
+  <div class="dropzone start" data-start>
+    <button type="button" class="btn btn-primary" data-open>Open a CSV file</button>
+    <p class="muted">You can also drop it here.</p>
+  </div>
+  <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden data-file />
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-view hidden>
+    <p><strong class="name" data-name></strong> <span class="muted" data-facts></span></p>
+    <div class="fields">
+      <div class="field">
+        <label for="cv-search">Search in all columns</label>
+        <input id="cv-search" class="input" type="search" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="cv-delimiter">Separator</label>
+        <select id="cv-delimiter" class="select">{Object.entries(delimiters).map(([value, name]) => <option {value}>{name}</option>)}</select>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" data-header checked /> The first row holds the names</label>
+    <div class="table-wrap view" tabindex="0" role="region" aria-label="Table" data-scroll><table><thead></thead><tbody></tbody></table></div>
+    <p class="message" data-nothing hidden>No row contains this text.</p>
+    <nav class="pager" aria-label="Pages of the table">
+      <button type="button" class="btn btn-small" data-previous>Previous</button>
+      <p role="status" data-position></p>
+      <button type="button" class="btn btn-small" data-next>Next</button>
+    </nav>
+    <div class="actions">
+      <button type="button" class="btn" data-save>Download these rows</button>
+      <button type="button" class="btn btn-quiet" data-another>Open another file</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { createDataWorker, shorten } from '@/client/data-job';
+  import { downloadBlob, el, find } from '@/client/dom';
+  import { statusBox, wireFileButton } from '@/client/status';
+  import type { Delimiter } from '@/lib/data/csv';
+  import { baseName, plural } from '@/lib/format';
+  import { openWorker } from '@/workers/protocol';
+
+  const PAGE = 100;
+  const root = find('#csv-viewer');
+  const view = find('[data-view]', root);
+  const start = find('[data-start]', root);
+  const search = find<HTMLInputElement>('#cv-search');
+  const separator = find<HTMLSelectElement>('#cv-delimiter');
+  const header = find<HTMLInputElement>('[data-header]', root);
+  const scroller = find('[data-scroll]', root);
+  const previous = find<HTMLButtonElement>('[data-previous]', root);
+  const next = find<HTMLButtonElement>('[data-next]', root);
+  const status = statusBox(find('[data-status]', root));
+
+  let worker: ReturnType<typeof openWorker> | null = null;
+  let file: File | null = null;
+  let names: string[] = [];
+  let total = 0;
+  let found = 0;
+  let from = 0;
+  let sort: { column: number; descending: boolean } | null = null;
+  let turn = 0;
+  let loading = false;
+
+  const number = (value: number) => value.toLocaleString('en');
+
+  function drawHeader() {
+    find('thead', root).replaceChildren(
+      el(
+        'tr',
+        {},
+        el('th', { class: 'number' }, '#'),
+        ...names.map((name, column) => {
+          const active = sort?.column === column;
+          const arrow = !active ? '' : sort!.descending ? ' ↓' : ' ↑';
+          return el(
+            'th',
+            { 'aria-sort': !active ? 'none' : sort!.descending ? 'descending' : 'ascending' },
+            el('button', { type: 'button', class: 'sort', title: `Sort by ${name}`, 'data-column': String(column) }, shorten(name, 60), el('span', { 'aria-hidden': 'true' }, arrow)),
+          );
+        }),
+      ),
+    );
+  }
+
+  async function drawPage(mine: number) {
+    const rows = await worker!.call<{ number: number; cells: string[] }[]>('readTable', { from, count: PAGE });
+    if (mine !== turn) return;
+    find('tbody', root).replaceChildren(
+      ...rows.map((row) =>
+        el(
+          'tr',
+          {},
+          el('td', { class: 'number muted' }, number(row.number)),
+          ...names.map((_, index) => {
+            const cell = row.cells[index] ?? '';
+            return el('td', cell.length > 200 ? { title: shorten(cell, 2000) } : {}, shorten(cell));
+          }),
+        ),
+      ),
+    );
+    scroller.scrollTop = 0;
+    scroller.hidden = found === 0;
+    find('[data-nothing]', root).hidden = found > 0;
+    find('[data-position]', root).textContent = found === 0 ? '0 rows' : `${number(from + 1)}–${number(Math.min(from + PAGE, found))} of ${number(found)}${found < total ? ' found' : ''}`;
+    previous.disabled = from === 0;
+    next.disabled = from + PAGE >= found;
+  }
+
+  async function arrange() {
+    // A search typed while a file is being read is used when the file is ready.
+    if (loading) return;
+    const mine = ++turn;
+    try {
+      const count = await worker!.call<number>('arrangeTable', { query: search.value, column: sort?.column ?? null, descending: sort?.descending ?? false });
+      if (mine !== turn) return;
+      found = count;
+      from = 0;
+      status.clear();
+      await drawPage(mine);
+    } catch (error) {
+      if (mine === turn) status.fail(error);
+    }
+  }
+
+  async function turnPage(step: number) {
+    from += step * PAGE;
+    const mine = ++turn;
+    try {
+      await drawPage(mine);
+    } catch (error) {
+      if (mine === turn) status.fail(error);
+    }
+  }
+
+  async function load(delimiter?: Delimiter) {
+    const mine = ++turn;
+    loading = true;
+    worker ??= openWorker(createDataWorker);
+    status.say('info', 'Reading the file…');
+    try {
+      const facts = await worker.call<{ header: string[]; total: number; delimiter: Delimiter }>('openTable', { file, delimiter, header: header.checked });
+      if (mine !== turn) return;
+      loading = false;
+      ({ header: names, total } = facts);
+      separator.value = facts.delimiter;
+      sort = null;
+      find('[data-name]', root).textContent = file!.name;
+      find('[data-facts]', root).textContent = `${plural(total, 'row')}, ${plural(names.length, 'column')}`;
+      start.hidden = true;
+      view.hidden = false;
+      drawHeader();
+      await arrange();
+    } catch (error) {
+      if (mine !== turn) return;
+      loading = false;
+      status.fail(error);
+      view.hidden = true;
+      start.hidden = false;
+    }
+  }
+
+  find('thead', root).addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-column]');
+    if (!button) return;
+    const column = Number(button.dataset.column);
+    // First up, then down, then back to the order of the file.
+    if (sort?.column !== column) sort = { column, descending: false };
+    else if (!sort.descending) sort = { column, descending: true };
+    else sort = null;
+    drawHeader();
+    find(`[data-column="${column}"]`, root).focus();
+    void arrange();
+  });
+
+  let waiting = 0;
+  search.addEventListener('input', () => {
+    clearTimeout(waiting);
+    waiting = window.setTimeout(() => void arrange(), 200);
+  });
+  separator.addEventListener('change', () => void load(separator.value as Delimiter));
+  header.addEventListener('change', () => void load(separator.value as Delimiter));
+  previous.addEventListener('click', () => void turnPage(-1));
+  next.addEventListener('click', () => void turnPage(1));
+  find('[data-save]', root).addEventListener('click', async () => {
+    try {
+      const blob = await worker!.call<Blob>('exportTable', { delimiter: separator.value, guard: true, header: header.checked });
+      downloadBlob(blob, `${baseName(file!.name)}-view.csv`);
+    } catch (error) {
+      status.fail(error);
+    }
+  });
+
+  const picker = find<HTMLInputElement>('[data-file]', root);
+  wireFileButton(
+    find('[data-open]', root),
+    picker,
+    (chosen) => {
+      file = chosen;
+      search.value = '';
+      void load();
+    },
+    { maxBytes: 200 * 1024 * 1024, onTooLarge: (message) => status.say('error', message), target: root },
+  );
+  find('[data-another]', root).addEventListener('click', () => picker.click());
+</script>
+
+<style>
+  .start {
+    min-height: 200px;
+  }
+
+  .name {
+    overflow-wrap: anywhere;
+  }
+
+  .view {
+    max-height: 65vh;
+  }
+
+  .view :global(td),
+  .view :global(th) {
+    max-width: 320px;
+    padding: 7px 10px;
+    border-right: 1px solid var(--line);
+  }
+
+  .view :global(th:not(.number)),
+  .view :global(td:not(.number)) {
+    min-width: 110px;
+  }
+
+  .view :global(.sort) {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .pager p {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

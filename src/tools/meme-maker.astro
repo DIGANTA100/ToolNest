@@ -1,0 +1,119 @@
+---
+import '@fontsource/anton/latin-400.css';
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="meme-maker" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="a picture" action="Make the meme">
+  <div class="preview" slot="stage"><canvas data-preview role="img" aria-label="Preview of the meme"></canvas></div>
+  <fieldset>
+    <legend>Style</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="style" value="over" checked /><span>Classic<small>Letters on the picture</small></span></label>
+      <label class="choice"><input type="radio" name="style" value="above" /><span>Caption<small>White strip above the picture</small></span></label>
+    </div>
+  </fieldset>
+  <div class="fields">
+    <div class="field">
+      <label for="mm-top">First text</label>
+      <textarea id="mm-top" name="top" class="textarea lines" rows="2" maxlength="200"></textarea>
+    </div>
+    <div class="field">
+      <label for="mm-bottom">Second text</label>
+      <textarea id="mm-bottom" name="bottom" class="textarea lines" rows="2" maxlength="200"></textarea>
+    </div>
+    <div class="field">
+      <label for="mm-size">Letter size: <output data-size></output></label>
+      <input id="mm-size" name="size" type="range" min="4" max="24" step="1" value="13" />
+      <p class="field-help">Long text gets smaller by itself, so that it fits.</p>
+    </div>
+    <div class="field" data-over>
+      <label for="mm-colour">Colour</label>
+      <input id="mm-colour" name="colour" class="input" type="color" value="#ffffff" />
+    </div>
+    <div class="field">
+      <label for="mm-format">Save as</label>
+      <select id="mm-format" name="format" class="select"><option value="image/jpeg">JPG, small</option><option value="image/png">PNG, exact</option></select>
+    </div>
+  </div>
+  <label class="check" data-over><input type="checkbox" name="capitals" checked /> Capital letters</label>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { drawMeme, prepareMeme, type MemeOptions } from '@/client/meme';
+  import { UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+  import { decodeImage, encodeCanvas, extensions, releaseCanvas, type OutputType } from '@/lib/image/canvas';
+
+  const root = find('#meme-maker');
+  const canvas = find<HTMLCanvasElement>('[data-preview]', root);
+  let picture: ImageBitmap | null = null;
+  let turn = 0;
+
+  function readOptions(): MemeOptions {
+    const data = new FormData(tool.form);
+    const style = data.get('style') as MemeOptions['style'];
+    return {
+      top: String(data.get('top')),
+      bottom: String(data.get('bottom')),
+      style,
+      size: Number(data.get('size')) / 100,
+      colour: String(data.get('colour')),
+      capitals: style === 'over' && data.has('capitals'),
+    };
+  }
+
+  async function refresh() {
+    const mine = (turn += 1);
+    const options = readOptions();
+    await prepareMeme(options);
+    if (!picture || mine !== turn) return;
+    const shown = drawMeme(picture, options, Math.min(1, 1000 / Math.max(picture.width, picture.height)));
+    canvas.width = shown.width;
+    canvas.height = shown.height;
+    canvas.getContext('2d')!.drawImage(shown, 0, 0);
+    releaseCanvas(shown);
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    async inspect({ file }) {
+      const next = await decodeImage(file);
+      picture?.close();
+      picture = next;
+      return `${next.width} × ${next.height} px`;
+    },
+    onChange([item]) {
+      if (item) void refresh();
+    },
+    async run({ items: [item], options }) {
+      if (!picture) throw new UserError('Choose a picture first.');
+      const settings = readOptions();
+      if (!settings.top.trim() && !settings.bottom.trim()) throw new UserError('Type a text first.');
+      await prepareMeme(settings);
+      const type = options.get('format') as OutputType;
+      const result = drawMeme(picture, settings);
+      const note = `${result.width} × ${result.height} px`;
+      const blob = await encodeCanvas(result, type, 0.92);
+      releaseCanvas(result);
+      return { title: 'Your meme is ready', files: [{ name: `${baseName(item.file.name)}-meme.${extensions[type]}`, blob, note }] };
+    },
+  });
+
+  function update() {
+    const { style, size } = readOptions();
+    for (const part of root.querySelectorAll<HTMLElement>('[data-over]')) part.hidden = style !== 'over';
+    find('[data-size]', root).textContent = `${Math.round(size * 100)}%`;
+    tool.clearResult();
+    void refresh();
+  }
+  tool.form.addEventListener('input', update);
+  update();
+</script>
+
+<style>
+  .lines {
+    min-height: 0;
+  }
+</style>

@@ -77,7 +77,7 @@ Tools ship in waves. A tool is listed on the site only once it is finished and t
 - [x] Text editor
 - [x] Word viewer
 - [x] Markdown editor
-- [ ] OCR in English and Bangla
+- [x] OCR in English and Bangla
 
 **Data**
 

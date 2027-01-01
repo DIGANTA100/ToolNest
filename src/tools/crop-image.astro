@@ -1,4 +1,5 @@
 ---
+import CropStage from '@/components/CropStage.astro';
 import FileTool from '@/components/FileTool.astro';
 
 const ratios = [
@@ -11,34 +12,10 @@ const ratios = [
   ['9:16', '9:16'],
   ['35:45', '35 × 45 mm'],
 ];
-const handles = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 ---
 
 <FileTool id="crop-image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="a picture" action="Crop">
-  <Fragment slot="stage">
-    <div class="crop-stage">
-      <div class="crop-frame" data-frame>
-        <canvas data-canvas></canvas>
-        <div class="crop-shade">
-          <div
-            class="crop-box"
-            tabindex="0"
-            role="group"
-            aria-label="Crop area. Use the arrow keys to move it, and Shift with the arrow keys to change its size."
-            data-box
-          >
-            {handles.map((handle) => <span class={`crop-handle is-${handle}`} data-handle={handle} />)}
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="actions" role="group" aria-label="Turn and mirror">
-      <button type="button" class="btn btn-small" data-turn="-1">Turn left</button>
-      <button type="button" class="btn btn-small" data-turn="1">Turn right</button>
-      <button type="button" class="btn btn-small" data-flip="flipX">Mirror sideways</button>
-      <button type="button" class="btn btn-small" data-flip="flipY">Mirror up and down</button>
-    </div>
-  </Fragment>
+  <div class="stack-tight" slot="stage"><CropStage /></div>
   <fieldset>
     <legend>Shape</legend>
     <div class="choices">
@@ -61,54 +38,42 @@ const handles = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 </FileTool>
 
 <script>
+  import { createCropArea } from '@/client/crop-area';
+  import { find } from '@/client/dom';
   import { createFileTool } from '@/client/file-tool';
   import { canSaveWebp, typeOf } from '@/client/image-job';
-  import { find } from '@/client/dom';
   import { UserError } from '@/lib/errors';
   import { baseName } from '@/lib/format';
-  import { decodeImage, extensions, releaseCanvas } from '@/lib/image/canvas';
-  import {
-    cropImage,
-    drawTurned,
-    moveBox,
-    resizeBox,
-    startBox,
-    turnedSize,
-    wholePixels,
-    type Box,
-    type Handle,
-    type Size,
-    type Turn,
-  } from '@/lib/image/crop';
+  import { decodeImage, extensions } from '@/lib/image/canvas';
+  import { cropImage, moveBox, resizeBox, type Box } from '@/lib/image/crop';
 
   const root = find('#crop-image');
-  const canvas = find<HTMLCanvasElement>('[data-canvas]', root);
-  const boxNode = find('[data-box]', root);
   const fields = [...root.querySelectorAll<HTMLInputElement>('[data-side]')];
 
-  let image: ImageBitmap | null = null;
-  let turn: Turn = { quarter: 0, flipX: false, flipY: false };
-  let bounds: Size = { width: 1, height: 1 };
-  let box: Box = { x: 0, y: 0, width: 1, height: 1 };
+  const crop = createCropArea(root, () => {
+    const shown = crop.area();
+    for (const field of fields) {
+      if (field !== document.activeElement) field.value = String(shown[field.dataset.side as keyof Box]);
+    }
+    tool.clearResult();
+  });
 
   const tool = createFileTool(root, {
     accept: ['jpg', 'png', 'webp'],
     async inspect({ file }) {
-      image?.close();
-      image = await decodeImage(file);
+      const image = await decodeImage(file);
+      crop.load(image);
       return `${image.width} × ${image.height} px`;
     },
     onChange([item]) {
-      if (!item) return;
-      turn = { quarter: 0, flipX: false, flipY: false };
-      drawPreview();
+      if (item) crop.reset();
     },
     async run({ items: [item] }) {
-      if (!image) throw new UserError('Choose a picture first.');
+      if (!crop.image) throw new UserError('Choose a picture first.');
       const original = typeOf(item);
       const type = original === 'image/webp' && !canSaveWebp() ? 'image/png' : original;
-      const area = wholePixels(box, bounds);
-      const blob = await cropImage(image, turn, area, type);
+      const area = crop.area();
+      const blob = await cropImage(crop.image, crop.turn, area, type);
       return {
         title: 'Your cropped picture is ready',
         files: [
@@ -122,178 +87,31 @@ const handles = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
     },
   });
 
-  function ratio(): number | null {
-    const value = String(new FormData(tool.form).get('ratio'));
-    if (value === 'free') return null;
-    const [w, h] = value.split(':').map(Number);
-    return w / h;
-  }
-
-  function drawPreview() {
-    if (!image) return;
-    bounds = turnedSize(image, turn);
-    const scale = Math.min(1, 1400 / Math.max(bounds.width, bounds.height));
-    const preview = drawTurned(image, turn, { x: 0, y: 0, ...bounds }, scale);
-    canvas.width = preview.width;
-    canvas.height = preview.height;
-    canvas.getContext('2d')!.drawImage(preview, 0, 0);
-    releaseCanvas(preview);
-    setBox(startBox(bounds, ratio()));
-  }
-
-  function setBox(next: Box) {
-    box = next;
-    const percent = (value: number, total: number) => `${(value / total) * 100}%`;
-    boxNode.style.left = percent(box.x, bounds.width);
-    boxNode.style.top = percent(box.y, bounds.height);
-    boxNode.style.width = percent(box.width, bounds.width);
-    boxNode.style.height = percent(box.height, bounds.height);
-    const shown = wholePixels(box, bounds);
-    for (const field of fields) {
-      if (field !== document.activeElement) field.value = String(shown[field.dataset.side as keyof Box]);
-    }
-    tool.clearResult();
-  }
-
-  boxNode.addEventListener('pointerdown', (down) => {
-    if (down.button !== 0) return;
-    down.preventDefault();
-    boxNode.focus({ preventScroll: true });
-    boxNode.setPointerCapture(down.pointerId);
-    const handle = (down.target as HTMLElement).dataset.handle as Handle | undefined;
-    const start = box;
-    const scale = bounds.width / canvas.getBoundingClientRect().width;
-    const move = (event: PointerEvent) => {
-      const dx = (event.clientX - down.clientX) * scale;
-      const dy = (event.clientY - down.clientY) * scale;
-      setBox(handle ? resizeBox(start, handle, dx, dy, bounds, ratio()) : moveBox(start, dx, dy, bounds));
-    };
-    const end = () => {
-      boxNode.removeEventListener('pointermove', move);
-      boxNode.removeEventListener('pointerup', end);
-      boxNode.removeEventListener('pointercancel', end);
-    };
-    boxNode.addEventListener('pointermove', move);
-    boxNode.addEventListener('pointerup', end);
-    boxNode.addEventListener('pointercancel', end);
-  });
-
-  boxNode.addEventListener('keydown', (event) => {
-    const directions: Record<string, [number, number]> = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    };
-    const direction = directions[event.key];
-    if (!direction) return;
-    event.preventDefault();
-    const step = Math.max(1, Math.round(Math.max(bounds.width, bounds.height) / 100));
-    const [dx, dy] = direction.map((value) => value * step);
-    setBox(event.shiftKey ? resizeBox(box, dx ? 'e' : 's', dx, dy, bounds, ratio()) : moveBox(box, dx, dy, bounds));
-  });
-
   for (const field of fields) {
     field.addEventListener('input', () => {
       const value = Number(field.value);
       const side = field.dataset.side as keyof Box;
       if (field.value === '' || !(value >= 0)) return;
-      if (side === 'x') setBox(moveBox(box, value - box.x, 0, bounds));
-      if (side === 'y') setBox(moveBox(box, 0, value - box.y, bounds));
-      if (side === 'width') setBox(resizeBox(box, 'e', value - box.width, 0, bounds, ratio()));
-      if (side === 'height') setBox(resizeBox(box, 's', 0, value - box.height, bounds, ratio()));
+      const { box, bounds, ratio } = crop;
+      if (side === 'x') crop.set(moveBox(box, value - box.x, 0, bounds));
+      if (side === 'y') crop.set(moveBox(box, 0, value - box.y, bounds));
+      if (side === 'width') crop.set(resizeBox(box, 'e', value - box.width, 0, bounds, ratio));
+      if (side === 'height') crop.set(resizeBox(box, 's', 0, value - box.height, bounds, ratio));
     });
     field.addEventListener('blur', () => {
-      field.value = String(wholePixels(box, bounds)[field.dataset.side as keyof Box]);
+      field.value = String(crop.area()[field.dataset.side as keyof Box]);
     });
   }
 
-  for (const input of tool.form.querySelectorAll('input[name="ratio"]')) {
-    input.addEventListener('change', () => setBox(startBox(bounds, ratio())));
-  }
-  for (const button of root.querySelectorAll<HTMLElement>('[data-turn]')) {
-    button.addEventListener('click', () => {
-      turn = {
-        quarter: ((turn.quarter + Number(button.dataset.turn) + 4) % 4) as Turn['quarter'],
-        // A quarter turn swaps the two mirror directions.
-        flipX: turn.flipY,
-        flipY: turn.flipX,
-      };
-      drawPreview();
-    });
-  }
-  for (const button of root.querySelectorAll<HTMLElement>('[data-flip]')) {
-    button.addEventListener('click', () => {
-      const side = button.dataset.flip as 'flipX' | 'flipY';
-      turn = { ...turn, [side]: !turn[side] };
-      drawPreview();
+  for (const input of tool.form.querySelectorAll<HTMLInputElement>('input[name="ratio"]')) {
+    input.addEventListener('change', () => {
+      const [width, height] = input.value.split(':').map(Number);
+      crop.setRatio(input.value === 'free' ? null : width / height);
     });
   }
 </script>
 
 <style>
-  .crop-stage {
-    display: grid;
-    justify-items: center;
-    padding: 18px;
-    border-radius: var(--radius-sm);
-    background: var(--sunken);
-  }
-
-  .crop-frame {
-    position: relative;
-    line-height: 0;
-  }
-
-  .crop-frame canvas {
-    max-width: 100%;
-    max-height: 62vh;
-  }
-
-  .crop-shade {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-  }
-
-  .crop-box {
-    position: absolute;
-    border: 2px solid #fff;
-    box-shadow: 0 0 0 9999px rgb(4 20 23 / 0.6);
-    cursor: move;
-    touch-action: none;
-  }
-
-  .crop-box:focus-visible {
-    outline: 3px solid var(--yolk);
-    outline-offset: -5px;
-    border-radius: 0;
-  }
-
-  .crop-handle {
-    position: absolute;
-    width: 32px;
-    height: 32px;
-  }
-
-  .crop-handle::after {
-    content: '';
-    position: absolute;
-    inset: 9px;
-    border: 2px solid #06262a;
-    border-radius: 50%;
-    background: #fff;
-  }
-
-  .is-n, .is-s { left: calc(50% - 16px); cursor: ns-resize; }
-  .is-e, .is-w { top: calc(50% - 16px); cursor: ew-resize; }
-  .is-n, .is-ne, .is-nw { top: -9px; }
-  .is-s, .is-se, .is-sw { bottom: -9px; }
-  .is-e, .is-ne, .is-se { right: -9px; }
-  .is-w, .is-nw, .is-sw { left: -9px; }
-  .is-nw, .is-se { cursor: nwse-resize; }
-  .is-ne, .is-sw { cursor: nesw-resize; }
-
   .crop-fields {
     grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   }

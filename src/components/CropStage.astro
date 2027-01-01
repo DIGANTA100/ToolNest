@@ -1,0 +1,95 @@
+---
+/**
+ * A picture with a movable frame on it, for src/client/crop-area.ts. The
+ * default slot is drawn inside the frame, for example as a guide.
+ */
+const handles = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+---
+
+<div class="crop-stage">
+  <div class="crop-frame" data-frame>
+    <canvas data-canvas></canvas>
+    <div class="crop-shade">
+      <div
+        class="crop-box"
+        tabindex="0"
+        role="group"
+        aria-label="Crop area. Use the arrow keys to move it, and Shift with the arrow keys to change its size."
+        data-box
+      >
+        <slot />
+        {handles.map((handle) => <span class={`crop-handle is-${handle}`} data-handle={handle} />)}
+      </div>
+    </div>
+  </div>
+</div>
+<div class="actions" role="group" aria-label="Turn and mirror">
+  <button type="button" class="btn btn-small" data-turn="-1">Turn left</button>
+  <button type="button" class="btn btn-small" data-turn="1">Turn right</button>
+  <button type="button" class="btn btn-small" data-flip="flipX">Mirror sideways</button>
+  <button type="button" class="btn btn-small" data-flip="flipY">Mirror up and down</button>
+</div>
+
+<style>
+  .crop-stage {
+    display: grid;
+    justify-items: center;
+    padding: 18px;
+    border-radius: var(--radius-sm);
+    background: var(--sunken);
+  }
+
+  .crop-frame {
+    position: relative;
+    line-height: 0;
+  }
+
+  .crop-frame canvas {
+    max-width: 100%;
+    max-height: 62vh;
+  }
+
+  .crop-shade {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .crop-box {
+    position: absolute;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 9999px rgb(4 20 23 / 0.6);
+    cursor: move;
+    touch-action: none;
+  }
+
+  .crop-box:focus-visible {
+    outline: 3px solid var(--yolk);
+    outline-offset: -5px;
+    border-radius: 0;
+  }
+
+  .crop-handle {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+  }
+
+  .crop-handle::after {
+    content: '';
+    position: absolute;
+    inset: 9px;
+    border: 2px solid #06262a;
+    border-radius: 50%;
+    background: #fff;
+  }
+
+  .is-n, .is-s { left: calc(50% - 16px); cursor: ns-resize; }
+  .is-e, .is-w { top: calc(50% - 16px); cursor: ew-resize; }
+  .is-n, .is-ne, .is-nw { top: -9px; }
+  .is-s, .is-se, .is-sw { bottom: -9px; }
+  .is-e, .is-ne, .is-se { right: -9px; }
+  .is-w, .is-nw, .is-sw { left: -9px; }
+  .is-nw, .is-se { cursor: nwse-resize; }
+  .is-ne, .is-sw { cursor: nesw-resize; }
+</style>

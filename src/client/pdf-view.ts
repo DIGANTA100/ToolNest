@@ -37,8 +37,8 @@ export interface DrawnPage {
   reduced: boolean;
 }
 
-/** Draws a page at `scale`, where 1 means 72 pixels to an inch. */
-export async function drawPage(page: PDFPageProxy, scale: number): Promise<DrawnPage> {
+/** Draws a page at `scale`, where 1 means 72 pixels to an inch. `forms` leaves out form fields. */
+export async function drawPage(page: PDFPageProxy, scale: number, forms = false): Promise<DrawnPage> {
   const { width, height } = page.getViewport({ scale: 1 });
   const safeScale = Math.min(scale, Math.sqrt(MAX_PIXELS / (width * height)));
   const viewport = page.getViewport({ scale: safeScale });
@@ -46,7 +46,7 @@ export async function drawPage(page: PDFPageProxy, scale: number): Promise<Drawn
   canvas.width = Math.max(1, Math.round(viewport.width));
   canvas.height = Math.max(1, Math.round(viewport.height));
   if (!canvas.getContext('2d')) throw new UserError(messages.memory);
-  await page.render({ canvas, viewport, background: '#ffffff' }).promise;
+  await page.render({ canvas, viewport, background: '#ffffff', annotationMode: forms ? 2 : 1 }).promise;
   page.cleanup();
   return { canvas, width, height, reduced: safeScale < scale * 0.99 };
 }

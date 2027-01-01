@@ -1,0 +1,24 @@
+---
+/** One large page of a PDF with a layer on top. See src/client/page-viewer.ts. */
+interface Props {
+  label: string;
+  /** Keeps the page wide enough to read on a phone, where it can be scrolled. */
+  wide?: boolean;
+}
+
+const { label, wide = false } = Astro.props;
+---
+
+<div class="viewer" data-viewer>
+  <div class:list={['viewer-stage', { 'is-wide': wide }]} role="region" aria-label={label} tabindex="0">
+    <div class="viewer-sheet" data-sheet>
+      <canvas data-canvas aria-hidden="true"></canvas>
+      <div class="viewer-layer" data-layer></div>
+    </div>
+  </div>
+  <nav class="viewer-pager" aria-label="Pages" data-pager hidden>
+    <button type="button" class="btn btn-small" data-previous>Previous</button>
+    <p role="status" data-position></p>
+    <button type="button" class="btn btn-small" data-next>Next</button>
+  </nav>
+</div>

@@ -1,0 +1,117 @@
+---
+import FileTool from '@/components/FileTool.astro';
+
+const places = [
+  ['top-left', 'Top left'],
+  ['top-center', 'Top centre'],
+  ['top-right', 'Top right'],
+  ['bottom-left', 'Bottom left'],
+  ['bottom-center', 'Bottom centre'],
+  ['bottom-right', 'Bottom right'],
+];
+---
+
+<FileTool id="page-numbers" accept=".pdf,application/pdf" subject="a PDF" action="Add page numbers">
+  <div class="preview" slot="stage"><canvas data-preview role="img" aria-label="Preview of a page with its number"></canvas></div>
+  <div class="fields">
+    <div class="field">
+      <label for="pn-place">Place</label>
+      <select id="pn-place" name="place" class="select">{places.map(([value, label]) => <option {value} selected={value === 'bottom-center'}>{label}</option>)}</select>
+    </div>
+    <div class="field">
+      <label for="pn-format">Style</label>
+      <select id="pn-format" name="format" class="select" data-format>
+        <option value="n" data-en="1" data-bn="১">1</option>
+        <option value="n-of-total" data-en="1 / 10" data-bn="১ / ১০">1 / 10</option>
+        <option value="page-n" data-en="Page 1" data-bn="পৃষ্ঠা ১">Page 1</option>
+        <option value="page-n-of-total" data-en="Page 1 of 10" data-bn="পৃষ্ঠা ১ / ১০">Page 1 of 10</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="pn-language">Numbers in</label>
+      <select id="pn-language" name="language" class="select"><option value="en">English</option><option value="bn">বাংলা (Bangla)</option></select>
+    </div>
+    <div class="field">
+      <label for="pn-size">Size</label>
+      <select id="pn-size" name="size" class="select"><option value="9">Small</option><option value="11" selected>Normal</option><option value="15">Large</option></select>
+    </div>
+    <div class="field">
+      <label for="pn-from">Start on page</label>
+      <input id="pn-from" name="from" class="input" type="number" inputmode="numeric" min="1" value="1" aria-describedby="pn-from-help" />
+      <p class="field-help" id="pn-from-help">Enter 2 to leave out a cover.</p>
+    </div>
+    <div class="field">
+      <label for="pn-start">First number</label>
+      <input id="pn-start" name="start" class="input" type="number" inputmode="numeric" min="0" value="1" />
+    </div>
+    <div class="field">
+      <label for="pn-margin">Distance from the edge</label>
+      <select id="pn-margin" name="margin" class="select"><option value="7">7 mm</option><option value="12" selected>12 mm</option><option value="20">20 mm</option></select>
+    </div>
+  </div>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { createJobPreview } from '@/client/page-viewer';
+  import { inspectPdf, pageCountOf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { textPicture } from '@/client/text-picture';
+  import { baseName, plural } from '@/lib/format';
+  import { isWestern, numberLabels, type NumberFormat, type NumberOptions, type Picture, type Place } from '@/lib/pdf/stamp';
+
+  const root = find('#page-numbers');
+  const preview = createJobPreview(find<HTMLCanvasElement>('[data-preview]', root));
+  let chosen: { file: File; pages: number } | null = null;
+
+  async function readOptions(data: FormData, pages: number, only?: number): Promise<NumberOptions> {
+    const size = Number(data.get('size'));
+    const all = numberLabels(pages, {
+      format: data.get('format') as NumberFormat,
+      language: data.get('language') as 'en' | 'bn',
+      start: data.get('start') === '' ? NaN : Number(data.get('start')),
+      from: Number(data.get('from')),
+    });
+    const pictures: Picture[] = [];
+    const labels: NumberOptions['labels'] = [];
+    for (const text of only ? [all[only - 1]] : all) {
+      if (text === null || isWestern(text)) labels.push(text);
+      else labels.push(pictures.push(await textPicture(text, { size })) - 1);
+    }
+    return { labels, pictures, place: data.get('place') as Place, size, margin: (Number(data.get('margin')) * 72) / 25.4 };
+  }
+
+  function refresh() {
+    tool.clearResult();
+    if (!chosen) return;
+    const { file, pages } = chosen;
+    const data = new FormData(tool.form);
+    const page = Math.min(Math.max(1, Math.floor(Number(data.get('from')) || 1)), pages);
+    preview.update(file, page, async (bytes) => pdfJob<Uint8Array>('pageNumbers', { bytes, options: await readOptions(data, pages, page) }));
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    onChange([item]) {
+      chosen = item ? { file: item.file, pages: pageCountOf(item) } : null;
+      if (chosen) refresh();
+      else preview.close();
+    },
+    async run({ items: [item], options: data, signal, progress }) {
+      const options = await readOptions(data, pageCountOf(item));
+      const bytes = await readBytes(item.file);
+      const output = await pdfJob<Uint8Array>('pageNumbers', { bytes, options }, { signal, progress, transfer: [bytes] });
+      const count = options.labels.filter((label) => label !== null).length;
+      return {
+        title: 'Your PDF with page numbers is ready',
+        files: [{ name: `${baseName(item.file.name)}-numbered.pdf`, blob: pdfBlob(output), note: `${plural(count, 'page')} numbered` }],
+      };
+    },
+  });
+  tool.form.addEventListener('input', () => {
+    const language = String(new FormData(tool.form).get('language'));
+    for (const option of tool.form.querySelectorAll<HTMLOptionElement>('[data-format] option')) option.textContent = option.dataset[language]!;
+    refresh();
+  });
+</script>

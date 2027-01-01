@@ -23,9 +23,10 @@
 </form>
 
 <script>
-  import { copyText, el, find } from '@/client/dom';
+  import { colourRows } from '@/client/colour-rows';
+  import { find } from '@/client/dom';
   import { live } from '@/client/status';
-  import { contrast, describeColor, parseColor, toHex } from '@/lib/color';
+  import { contrast, parseColor, toHex } from '@/lib/color';
 
   const form = find<HTMLFormElement>('#color-converter');
   const picker = find<HTMLInputElement>('#cc-picker');
@@ -46,17 +47,7 @@
     const show = (selector: string, value: number) => (find(selector, form).textContent = `${(Math.floor(value * 100) / 100).toFixed(2)} : 1`);
     show('[data-on-white]', contrast(colour, white));
     show('[data-on-black]', contrast(colour, black));
-    find('[data-values]', form).replaceChildren(
-      ...describeColor(colour).map(([name, value]) =>
-        el(
-          'div',
-          {},
-          el('span', { class: 'value-name' }, name),
-          el('strong', {}, value),
-          el('button', { type: 'button', class: 'btn btn-small', 'aria-label': `Copy ${name}`, click: () => void copyText(value) }, 'Copy'),
-        ),
-      ),
-    );
+    find('[data-values]', form).replaceChildren(...colourRows(colour));
   });
 </script>
 

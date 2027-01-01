@@ -89,6 +89,20 @@ test('Images to PDF keeps the order and turns phone photos upright', async ({ pa
   expect(sizes).toEqual([[600, 300], [300, 600], [225, 225], [300, 150]]);
 });
 
+test('damaged files are refused with a clear message', async ({ page }) => {
+  await openTool(page, '/pdf/images-to-pdf/');
+  const photo = await makeImage('cut.jpg', 400, 300);
+  await addFiles(page, { ...photo, buffer: photo.buffer.subarray(0, 300) });
+  await page.locator('[data-run]').click();
+  await expect(page.locator('[data-error]')).toContainText('“cut.jpg”: This picture can’t be opened');
+
+  await openTool(page, '/pdf/split-pdf/');
+  const document = await makePdf('half.pdf', 6);
+  await addFiles(page, { ...document, buffer: document.buffer.subarray(0, document.buffer.length * 0.6) });
+  await expect(page.locator('.file-row')).toContainText('damaged or incomplete');
+  await expect(page.locator('[data-run]')).toBeDisabled();
+});
+
 test('PDF to images draws the chosen pages at the chosen size', async ({ page }) => {
   await openTool(page, '/pdf/pdf-to-images/');
   await addFiles(page, await makePdf('slides.pdf', 4));
@@ -133,6 +147,27 @@ test.describe('Compress PDF', () => {
       expect(result.getPages().map((item) => Math.round(item.getHeight()))).toEqual([842, 842]);
     });
   }
+
+  test('strong is never larger than medium and keeps text when that is smaller', async ({ page }) => {
+    const document = await PDFDocument.create();
+    const jpg = await document.embedJpg((await makeImage('a.jpg', 1200, 800)).buffer);
+    for (let number = 0; number < 4; number += 1) {
+      const added = document.addPage([595, 842]);
+      for (let line = 0; line < 45; line += 1) {
+        added.drawText(`Line ${line} of a page with a lot of text to read, and more`, { x: 40, y: 800 - line * 12, size: 10 });
+      }
+      added.drawImage(jpg, { x: 40, y: 40, width: 240, height: 160 });
+    }
+    await addFiles(page, { name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await document.save()) });
+    const sizes: number[] = [];
+    for (const level of ['medium', 'strong']) {
+      await page.locator(`input[value="${level}"]`).check();
+      await runTool(page);
+      await expect(page.locator('[data-result]')).toContainText('can still be selected');
+      sizes.push((await download(page, firstDownload(page))).bytes.length);
+    }
+    expect(sizes[1]).toBeLessThan(sizes[0]);
+  });
 
   test('returns the original when nothing can be saved', async ({ page }) => {
     const source = await makePdf('text.pdf', 2);

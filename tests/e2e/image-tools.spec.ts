@@ -27,6 +27,29 @@ test('Convert Image refuses files that are not pictures', async ({ page }) => {
   await expect(page.locator('[data-error]')).toContainText('can’t be used here');
 });
 
+test('a picture that the browser can’t hold is never saved blank', async ({ page }) => {
+  // An iPhone without free memory ignores everything that is drawn on a large canvas.
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'OffscreenCanvas');
+    const { prototype } = CanvasRenderingContext2D;
+    for (const name of ['fillRect', 'drawImage'] as const) {
+      const draw = prototype[name] as (...values: unknown[]) => void;
+      (prototype as any)[name] = function (this: CanvasRenderingContext2D, ...values: unknown[]) {
+        if (this.canvas.width * this.canvas.height < 3_000_000) draw.apply(this, values);
+      };
+    }
+  });
+  const photo = await makeImage('large.jpg', 2400, 1800);
+  for (const path of ['/image/resize-image/', '/image/convert-image/', '/image/meme-maker/']) {
+    await openTool(page, path);
+    await addFiles(page, photo);
+    if (path.includes('meme')) await page.locator('#mm-top').fill('Hello');
+    await page.locator('[data-run]').click();
+    await expect(page.locator('[data-error]'), path).toContainText('ran out of memory');
+    await expect(page.locator('[data-result]')).toBeHidden();
+  }
+});
+
 test('Resize Image keeps the shape', async ({ page }) => {
   await openTool(page, '/image/resize-image/');
   await addFiles(page, await makeImage('photo.jpg', 1000, 500));

@@ -1,0 +1,215 @@
+---
+import CropStage from '@/components/CropStage.astro';
+import FileTool from '@/components/FileTool.astro';
+import { photoSizes } from '@/data/photo-sizes';
+---
+
+<FileTool id="id-photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="a portrait photo" action="Make the photo">
+  <div class="stack-tight" slot="stage">
+    <p class="field-help" data-guide-help>Move and resize the frame until the top of the head (without the hair) and the chin touch the two lines.</p>
+    <CropStage>
+      <span class="guide" aria-hidden="true" data-guide></span>
+    </CropStage>
+  </div>
+  <div class="fields">
+    <div class="field">
+      <label for="id-size">Photo size</label>
+      <select id="id-size" name="size" class="select">
+        {photoSizes.map(({ id, name }) => <option value={id}>{name}</option>)}
+        <option value="custom-mm">Own size in millimetres</option>
+        <option value="custom-px">Own size in pixels</option>
+      </select>
+      <p class="field-help" data-size-help></p>
+    </div>
+    <div class="field" data-custom hidden>
+      <label for="id-width">Width <span data-unit></span></label>
+      <input id="id-width" name="width" class="input" type="number" inputmode="decimal" min="10" max="3000" value="35" />
+    </div>
+    <div class="field" data-custom hidden>
+      <label for="id-height">Height <span data-unit></span></label>
+      <input id="id-height" name="height" class="input" type="number" inputmode="decimal" min="10" max="3000" value="45" />
+    </div>
+    <div class="field" data-print>
+      <label for="id-dpi">Sharpness</label>
+      <select id="id-dpi" name="dpi" class="select">
+        <option value="300">300 dpi, for printing</option>
+        <option value="600">600 dpi, for forms that ask for a large picture</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="id-limit">Largest file size in KB</label>
+      <input id="id-limit" name="limit" class="input" type="number" inputmode="numeric" min="10" max="20000" placeholder="No limit" />
+    </div>
+    <div class="field" data-print>
+      <label for="id-paper">Sheet for printing</label>
+      <select id="id-paper" name="paper" class="select">
+        <option value="">None, only the photo</option>
+        <option value="4x6">Photo paper 4 × 6 inch (10 × 15 cm)</option>
+        <option value="5x7">Photo paper 5 × 7 inch (13 × 18 cm)</option>
+        <option value="a4">A4</option>
+        <option value="letter">US Letter</option>
+      </select>
+    </div>
+    <div class="field" data-print data-copies hidden>
+      <label for="id-copies">Photos on the sheet</label>
+      <input id="id-copies" name="copies" class="input" type="number" inputmode="numeric" min="1" max="100" placeholder="As many as fit" />
+    </div>
+  </div>
+</FileTool>
+
+<script>
+  import { createCropArea } from '@/client/crop-area';
+  import { find } from '@/client/dom';
+  import { createFileTool, type OutputFile } from '@/client/file-tool';
+  import { pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { photoSizes, type PhotoSize } from '@/data/photo-sizes';
+  import { UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { createCanvas, decodeImage, encodeCanvas, releaseCanvas, scaleImage } from '@/lib/image/canvas';
+  import { searchQuality } from '@/lib/image/compress';
+  import { drawTurned } from '@/lib/image/crop';
+  import { setJpegDensity } from '@/lib/image/metadata';
+  import { layoutSheet, type Paper } from '@/lib/pdf/photo-layout';
+
+  const root = find('#id-photo');
+  const guide = find('[data-guide]', root);
+  const sizeSelect = find<HTMLSelectElement>('#id-size');
+  const widthInput = find<HTMLInputElement>('#id-width');
+  const heightInput = find<HTMLInputElement>('#id-height');
+  const limitInput = find<HTMLInputElement>('#id-limit');
+
+  const crop = createCropArea(root, () => tool.clearResult());
+
+  function current(): PhotoSize {
+    const known = photoSizes.find(({ id }) => id === sizeSelect.value);
+    if (known) return known;
+    const unit = sizeSelect.value === 'custom-px' ? 'px' : 'mm';
+    return { id: sizeSelect.value, name: '', unit, width: Number(widthInput.value), height: Number(heightInput.value) };
+  }
+
+  const isValid = ({ unit, width, height }: PhotoSize) => {
+    const [low, high] = unit === 'mm' ? [10, 200] : [30, 3000];
+    return [width, height].every((side) => side >= low && side <= high);
+  };
+
+  function update() {
+    const size = current();
+    const custom = sizeSelect.value.startsWith('custom');
+    for (const part of root.querySelectorAll<HTMLElement>('[data-custom]')) part.hidden = !custom;
+    for (const part of root.querySelectorAll<HTMLElement>('[data-unit]')) part.textContent = size.unit === 'mm' ? 'in mm' : 'in pixels';
+    for (const part of root.querySelectorAll<HTMLElement>('[data-print]')) part.hidden = size.unit === 'px';
+    if (size.unit === 'mm') find('[data-copies]', root).hidden = !find<HTMLSelectElement>('#id-paper').value;
+    find('[data-size-help]', root).textContent = size.note ?? '';
+    guide.hidden = !size.head;
+    find('[data-guide-help]', root).hidden = !size.head;
+    if (size.head) {
+      // The lines stand for the middle of the allowed head height.
+      const share = (size.head[0] + size.head[1]) / 2 / size.height;
+      Object.assign(guide.style, { top: `${(1 - share) * 40}%`, height: `${share * 100}%` });
+    }
+    if (isValid(size) && size.width / size.height !== crop.ratio) crop.setRatio(size.width / size.height);
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    async inspect({ file }) {
+      const image = await decodeImage(file);
+      crop.load(image);
+      return `${image.width} × ${image.height} px`;
+    },
+    onChange([item]) {
+      if (item) crop.reset();
+    },
+    async run({ items: [item], options, signal, progress }) {
+      if (!crop.image) throw new UserError('Choose a picture first.');
+      const size = current();
+      if (!isValid(size)) throw new UserError(size.unit === 'mm' ? 'Enter a width and height from 10 to 200 mm.' : 'Enter a width and height from 30 to 3000 pixels.');
+      const limit = String(options.get('limit')).trim();
+      if (limit && !(Number(limit) >= 10 && Number(limit) <= 20000)) throw new UserError('Enter a file size from 10 to 20,000 KB, or leave it empty.');
+      const dpi = size.unit === 'mm' ? Number(options.get('dpi')) : 300;
+      const pixels = (side: number) => Math.round(size.unit === 'mm' ? (side / 25.4) * dpi : side);
+      const [width, height] = [pixels(size.width), pixels(size.height)];
+
+      progress(0, 'Making the photo');
+      const area = crop.area();
+      const cut = drawTurned(crop.image, crop.turn, area, 1, '#ffffff');
+      const canvas = scaleImage(cut, width, height, '#ffffff');
+      releaseCanvas(cut);
+      const encode = (quality: number) => encodeCanvas(canvas, 'image/jpeg', quality);
+      const best = await encode(0.95);
+      const blob = limit ? await searchQuality(encode, Number(limit) * 1024 - 20) : best;
+      if (!blob) {
+        releaseCanvas(canvas);
+        throw new UserError('The photo can’t be made this small in good quality. Allow more KB.');
+      }
+      const withDensity = async (jpeg: Blob, density = dpi) => new Blob([setJpegDensity(await readBytes(jpeg), density) as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' });
+      const name = baseName(item.file.name);
+      const files: OutputFile[] = [{ name: `${name}-id.jpg`, blob: await withDensity(blob), note: `${width} × ${height} px${size.unit === 'mm' ? `, ${size.width} × ${size.height} mm` : ''}` }];
+
+      const paper = size.unit === 'mm' ? (String(options.get('paper')) as Paper | '') : '';
+      if (paper) {
+        const wanted = String(options.get('copies')).trim();
+        if (wanted && !(Number.isInteger(Number(wanted)) && Number(wanted) >= 1)) throw new UserError('Enter a whole number of photos, or leave it empty.');
+        const photo: [number, number] = [size.width, size.height];
+        const layout = layoutSheet(paper, photo, wanted ? Number(wanted) : undefined);
+        if (layout.places.length === 0) throw new UserError('This photo is too large for the paper. Choose larger paper.');
+        const note = `${plural(layout.places.length, 'photo')}${Number(wanted) > layout.places.length ? ', more don’t fit' : ''}`;
+        // The sheet always uses the best quality, because the limit is for the upload.
+        const jpeg = await readBytes(best);
+        const pdf = await pdfJob<Uint8Array>('photoSheet', { jpeg, photo, layout }, { signal, progress });
+        const dot = (value: number) => Math.round((value / 25.4) * 300);
+        const sheet = createCanvas(dot(layout.page[0]), dot(layout.page[1]));
+        sheet.context.fillStyle = '#ffffff';
+        sheet.context.fillRect(0, 0, sheet.canvas.width, sheet.canvas.height);
+        sheet.context.strokeStyle = '#999999';
+        sheet.context.lineWidth = 1;
+        for (const [x, y] of layout.places) {
+          const box = [dot(x), dot(y), dot(size.width), dot(size.height)] as const;
+          sheet.context.drawImage(canvas, ...box);
+          sheet.context.strokeRect(box[0] - 0.5, box[1] - 0.5, box[2] + 1, box[3] + 1);
+        }
+        files.push({ name: `${name}-sheet.pdf`, blob: pdfBlob(pdf), note: `${note}. Print at 100%, without “fit to page”` });
+        files.push({ name: `${name}-sheet.jpg`, blob: await withDensity(await encodeCanvas(sheet.canvas, 'image/jpeg', 0.95), 300), note: `${note}, for a photo shop` });
+        releaseCanvas(sheet.canvas);
+      }
+      releaseCanvas(canvas);
+      const small = area.width < width * 0.75;
+      return {
+        title: 'Your photo is ready',
+        note: small ? `The part inside the frame has only ${area.width} × ${area.height} px, so the photo may look soft. Use a larger picture if you can.` : undefined,
+        files,
+      };
+    },
+  });
+
+  sizeSelect.addEventListener('change', () => {
+    const { unit, maxKb } = current();
+    if (sizeSelect.value.startsWith('custom')) [widthInput.value, heightInput.value] = unit === 'mm' ? ['35', '45'] : ['300', '300'];
+    limitInput.value = maxKb ? String(maxKb) : '';
+  });
+  tool.form.addEventListener('input', update);
+  tool.form.addEventListener('change', update);
+  update();
+</script>
+
+<style>
+  .guide {
+    position: absolute;
+    left: 50%;
+    width: 56%;
+    border: 2px dashed #fff;
+    border-width: 2px 0;
+    border-radius: 0;
+    transform: translateX(-50%);
+    pointer-events: none;
+    filter: drop-shadow(0 0 1px #000);
+  }
+
+  .guide::after {
+    content: '';
+    position: absolute;
+    inset: 0 8%;
+    border: 1px dashed #fff;
+    border-radius: 50%;
+  }
+</style>

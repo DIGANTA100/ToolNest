@@ -30,6 +30,8 @@ Open-source work that is delivered to visitors of the site. The build collects t
 | [Tesseract.js](https://tesseract.projectnaptha.com) | 7.0.0 | Apache-2.0 | Runs the text recognition in Image to Text |
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) | 7.0.0 | Apache-2.0 | Text recognition engine |
 | [Tesseract language data](https://github.com/tesseract-ocr/tessdata_best) | 1.0.0 | Apache-2.0 | English and Bangla for Image to Text |
+| [ONNX Runtime Web](https://onnxruntime.ai) | 1.31.1 | MIT | Runs the model in Background Remover |
+| [U²-Net, small version](https://github.com/xuebinqin/U-2-Net) | u2netp | Apache-2.0 | Model that finds the subject of a picture |
 | [Hind Siliguri](https://github.com/itfoundry/hind-siliguri) | 6.0.0 | OFL-1.1 | Typeface for English and Bangla |
 | [Lucide](https://lucide.dev) | 1.97.0 | ISC | Icons |
 | [Astro](https://astro.build) | 7.5.5 | MIT | Builds the website |

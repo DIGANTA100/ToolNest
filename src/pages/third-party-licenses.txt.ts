@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import type { APIRoute } from 'astro';
-import { credits } from '@/data/credits';
+import { credits, type Credit } from '@/data/credits';
 
 /** Licences whose packages don't include the text themselves. */
 const fallback: Record<string, string> = {
@@ -12,8 +12,9 @@ const fallback: Record<string, string> = {
   MIT: 'Licensed under the MIT License.\nFull text: https://opensource.org/license/mit',
 };
 
-async function licenseText(name: string, license: string): Promise<string> {
-  const folder = `node_modules/${name}`;
+async function licenseText({ name, package: source, licenseFile, license }: Credit): Promise<string> {
+  if (licenseFile) return (await readFile(licenseFile, 'utf8')).trim();
+  const folder = `node_modules/${source}`;
   const file = (await readdir(folder)).find((entry) => /licen[cs]e|copying/i.test(entry));
   if (file) return (await readFile(`${folder}/${file}`, 'utf8')).trim();
   const text = fallback[license];
@@ -25,8 +26,8 @@ export const GET: APIRoute = async () => {
   const line = '='.repeat(72);
   const parts = await Promise.all(
     credits.map(async (item) => {
-      const { version } = JSON.parse(await readFile(`node_modules/${item.package}/package.json`, 'utf8'));
-      return `${line}\n${item.name} ${version} (${item.license})\n${item.url}\n${line}\n\n${await licenseText(item.package, item.license)}\n`;
+      const version = item.package ? ` ${JSON.parse(await readFile(`node_modules/${item.package}/package.json`, 'utf8')).version}` : '';
+      return `${line}\n${item.name}${version} (${item.license})\n${item.url}\n${line}\n\n${await licenseText(item)}\n`;
     }),
   );
   return new Response(parts.join('\n\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });

@@ -1,7 +1,9 @@
 export interface Credit {
   name: string;
-  /** Package in node_modules, used to collect the licence text. */
-  package: string;
+  /** Package in node_modules, used to collect the version and the licence text. */
+  package?: string;
+  /** Licence text in this repository, for work that has none in node_modules. */
+  licenseFile?: string;
   url: string;
   license: string;
   use: string;
@@ -190,6 +192,21 @@ export const credits: Credit[] = [
     url: 'https://github.com/tesseract-ocr/tessdata_best',
     license: 'Apache-2.0',
     use: 'English and Bangla for Image to Text',
+  },
+  {
+    name: 'ONNX Runtime Web',
+    package: 'onnxruntime-web',
+    licenseFile: 'src/models/LICENSE-onnxruntime',
+    url: 'https://onnxruntime.ai',
+    license: 'MIT',
+    use: 'Runs the model in Background Remover',
+  },
+  {
+    name: 'U²-Net, small version',
+    licenseFile: 'src/models/LICENSE',
+    url: 'https://github.com/xuebinqin/U-2-Net',
+    license: 'Apache-2.0',
+    use: 'Model that finds the subject of a picture',
   },
   {
     name: 'Hind Siliguri',

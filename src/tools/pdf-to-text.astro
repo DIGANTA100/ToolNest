@@ -55,7 +55,7 @@ import FileTool from '@/components/FileTool.astro';
         void pdf.loadingTask.destroy();
       }
       if (empty === pages.length) {
-        throw new UserError('There is no text in these pages. They are probably scans, which are pictures of text.');
+        throw new UserError('There is no text in these pages. They are probably scans, which are pictures of text. Our Image to Text tool can read them.');
       }
       const text = parts.filter(Boolean).join('\n\n');
       field.value = text;

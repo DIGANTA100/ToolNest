@@ -11,10 +11,12 @@ features:
   - "Can write the page number above each page."
   - "Tells you which pages have no text."
 limits:
-  - "Scanned pages hold pictures, not text, so there is nothing to copy."
+  - "Scanned pages hold pictures, not text, so there is nothing to copy. Use Image to Text for them."
   - "Tables and columns become plain lines and may need some tidying."
   - "Old Bangla documents made with Bijoy fonts turn into strange letters, because these fonts store other characters than they show."
 faq:
+  - q: "How do I get text out of a scanned PDF?"
+    a: "Open it in our Image to Text tool. It reads the letters in the pictures, in English and Bangla."
   - q: "Why is the text in the wrong order?"
     a: "A PDF stores text in the order the program wrote it, which is not always the order you read it, especially with several columns."
   - q: "Why do some words have strange signs?"

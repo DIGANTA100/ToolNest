@@ -24,7 +24,7 @@ export const categories: Category[] = [
     short: 'PDF',
     title: 'Free PDF tools that work in your browser',
     description:
-      'Merge, split, rotate, reorder, compress and convert PDF files. Nothing is uploaded: the work happens on your own device.',
+      'Merge, split, compress, sign, fill in, lock and convert PDF files. Nothing is uploaded: the work happens on your own device.',
   },
   {
     id: 'image',

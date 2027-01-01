@@ -1,0 +1,129 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool
+  id="image-to-text"
+  accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+  subject="pictures or scanned PDFs"
+  action="Read the text"
+  multiple
+  sortable
+>
+  <fieldset>
+    <legend>Language of the text</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="language" value="eng" checked /><span>English</span></label>
+      <label class="choice"><input type="radio" name="language" value="ben" /><span>বাংলা<small>Bangla</small></span></label>
+      <label class="choice"><input type="radio" name="language" value="eng+ben" /><span>Both<small>Slower, for mixed text</small></span></label>
+    </div>
+    <p class="field-help">The first use downloads the reading program, about <span data-size>4.5 MB</span>. Your files are not uploaded.</p>
+  </fieldset>
+</FileTool>
+
+<section class="stack" data-output hidden>
+  <div class="field">
+    <label for="it-text">Text that was found. Please check it and correct mistakes.</label>
+    <textarea id="it-text" class="textarea" spellcheck="false"></textarea>
+  </div>
+  <div class="actions"><button type="button" class="btn" data-copy="#it-text">Copy the text</button></div>
+</section>
+
+<script>
+  import { find, wireCopyButtons } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { createReader, type OcrLanguage } from '@/client/ocr';
+  import { inspectPdf, pageCountOf, readBytes } from '@/client/pdf-job';
+  import { drawPage, openPdf } from '@/client/pdf-view';
+  import { UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { decodeImage, releaseCanvas } from '@/lib/image/canvas';
+
+  const root = find('#image-to-text');
+  const output = find('[data-output]');
+  const field = find<HTMLTextAreaElement>('#it-text');
+  const sizes: Record<string, string> = { eng: '4.5 MB', ben: '3 MB', 'eng+ben': '6 MB' };
+
+  /** Letters are read best when they are about 30 pixels high, as in a scan with 300 dpi. */
+  async function prepare(file: File): Promise<HTMLCanvasElement> {
+    const image = await decodeImage(file);
+    const long = Math.max(image.width, image.height);
+    const scale = long < 1600 ? Math.min(3, 1600 / long) : Math.min(1, 3600 / long);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    return canvas;
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['jpg', 'png', 'webp', 'pdf'],
+    thumbnails: false,
+    inspect: async (item) => {
+      if (item.kind === 'pdf') return inspectPdf(item);
+      const image = await decodeImage(item.file);
+      const facts = `${image.width} × ${image.height} px`;
+      image.close();
+      return facts;
+    },
+    onChange: () => (output.hidden = true),
+    async run({ items, options, signal, progress }) {
+      output.hidden = true;
+      const total = items.reduce((sum, item) => sum + (item.kind === 'pdf' ? pageCountOf(item) : 1), 0);
+      let done = 0;
+      const say = (share: number) => progress((done + share) / total, total === 1 ? 'Reading the text' : `Reading page ${done + 1} of ${total}`);
+      progress(0, 'Loading the reading program');
+      const reader = await createReader(String(options.get('language')).split('+') as OcrLanguage[], signal, say);
+      const pages: { text: string; confidence: number }[] = [];
+      const read = async (canvas: HTMLCanvasElement) => {
+        signal.throwIfAborted();
+        say(0);
+        pages.push(await reader.read(canvas));
+        releaseCanvas(canvas);
+        done += 1;
+      };
+      try {
+        for (const item of items) {
+          if (item.kind !== 'pdf') {
+            await read(await prepare(item.file));
+            continue;
+          }
+          const pdf = await openPdf(await readBytes(item.file));
+          try {
+            for (let number = 1; number <= pdf.numPages; number += 1) {
+              const page = await pdf.getPage(number);
+              await read((await drawPage(page, 300 / 72)).canvas);
+              page.cleanup();
+            }
+          } finally {
+            void pdf.loadingTask.destroy();
+          }
+        }
+      } finally {
+        reader.close();
+      }
+      const found = pages.filter(({ text }) => text);
+      if (found.length === 0) throw new UserError('No text was found. Use a sharp, straight picture with good light, and check the language.');
+      const text = found.map((page) => page.text).join('\n\n');
+      const unsure = found.some(({ confidence }) => confidence < 65);
+      field.value = text;
+      output.hidden = false;
+      return {
+        title: 'The text is ready',
+        note: unsure ? 'Some parts were hard to read, so there may be many mistakes. A sharper picture or another language setting can help.' : undefined,
+        files: [{ name: `${baseName(items[0].file.name)}.txt`, blob: new Blob(['﻿', text], { type: 'text/plain' }), note: plural(text.length, 'character') }],
+      };
+    },
+  });
+  tool.form.addEventListener('input', () => {
+    tool.clearResult();
+    output.hidden = true;
+    find('[data-size]', root).textContent = sizes[String(new FormData(tool.form).get('language'))];
+  });
+  wireCopyButtons();
+</script>

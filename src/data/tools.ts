@@ -180,7 +180,7 @@ const registry: Tool[] = [
     keywords: ['extract text', 'txt', 'copy text', 'convert'],
     icon: 'FileText',
     status: 'live',
-    related: ['extract-pdf-images', 'pdf-to-images', 'word-counter'],
+    related: ['image-to-text', 'pdf-to-images', 'word-counter'],
   },
   {
     id: 'extract-pdf-images',
@@ -317,6 +317,18 @@ const registry: Tool[] = [
     icon: 'Laugh',
     status: 'live',
     related: ['crop-image', 'watermark-image', 'resize-image'],
+  },
+  {
+    id: 'image-to-text',
+    name: 'Image to Text (OCR)',
+    category: 'image',
+    slug: 'image-to-text',
+    description: 'Read English and Bangla text from photos and scanned PDFs.',
+    keywords: ['ocr', 'scan', 'extract text', 'bangla ocr', 'picture to text', 'scanned pdf', 'copy text from photo'],
+    icon: 'ScanText',
+    status: 'live',
+    popular: true,
+    related: ['pdf-to-text', 'compress-image', 'word-counter'],
   },
   {
     id: 'word-counter',

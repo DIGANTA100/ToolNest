@@ -186,6 +186,8 @@ export function createFileTool(root: HTMLElement, config: FileToolConfig): FileT
     const problems: string[] = [];
     const chosen = multiple ? files : files.slice(0, 1);
     root.setAttribute('aria-busy', 'true');
+    // Otherwise a quick click would still work on the old files.
+    runButton.disabled = true;
     const added: FileItem[] = [];
     for (const file of chosen) {
       try {
@@ -195,6 +197,7 @@ export function createFileTool(root: HTMLElement, config: FileToolConfig): FileT
       }
     }
     root.removeAttribute('aria-busy');
+    runButton.disabled = usable().length === 0;
     if (added.length > 0) {
       if (!multiple) items.forEach(dropPreview);
       items = multiple ? [...items, ...added] : added;

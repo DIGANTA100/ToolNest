@@ -1,0 +1,66 @@
+---
+import FileTool from '@/components/FileTool.astro';
+import { delimiters } from '@/lib/data/csv';
+---
+
+<FileTool id="csv-to-excel" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" subject="CSV files" action="Make Excel file" multiple sortable>
+  <div class="fields">
+    <div class="field">
+      <label for="ce-delimiter">Separator</label>
+      <select id="ce-delimiter" name="delimiter" class="select">
+        <option value="">Find it automatically</option>
+        {Object.entries(delimiters).map(([value, name]) => <option {value}>{name}</option>)}
+      </select>
+    </div>
+    <div class="field" data-join hidden>
+      <label for="ce-join">Several files</label>
+      <select id="ce-join" name="join" class="select">
+        <option value="yes">One workbook with a sheet for each</option>
+        <option value="no">One workbook for each file</option>
+      </select>
+    </div>
+  </div>
+  <div class="stack-tight">
+    <label class="check"><input type="checkbox" name="header" checked /> The first row holds the names. Make it bold and keep it in view</label>
+    <label class="check"><input type="checkbox" name="types" checked /> Store numbers and dates so that Excel can calculate with them</label>
+    <p class="field-help">Phone numbers that start with 0 and numbers with more than 15 digits always stay text, so no digit is lost.</p>
+  </div>
+</FileTool>
+
+<script>
+  import { dataJob } from '@/client/data-job';
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { baseName, plural } from '@/lib/format';
+  import { delimiters, type Delimiter } from '@/lib/data/csv';
+
+  const root = find('#csv-to-excel');
+  const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  createFileTool(root, {
+    accept: ['csv'],
+    zipName: 'excel-files.zip',
+    async inspect({ file }) {
+      const facts = await dataJob<{ rows: number; columns: number; delimiter: Delimiter }>('csvFacts', { file });
+      return `${plural(facts.rows, 'row')}, ${plural(facts.columns, 'column')}, ${delimiters[facts.delimiter].toLowerCase()}`;
+    },
+    onChange: (items) => (find('[data-join]', root).hidden = items.length < 2),
+    async run({ items, options, signal, progress }) {
+      const join = items.length > 1 && options.get('join') === 'yes';
+      const books = await dataJob<Uint8Array<ArrayBuffer>[]>(
+        'csvToExcel',
+        {
+          files: items.map(({ file }) => ({ name: baseName(file.name), file })),
+          delimiter: options.get('delimiter') || undefined,
+          options: { header: options.has('header'), types: options.has('types') },
+          join,
+        },
+        { signal, progress },
+      );
+      return {
+        files: books.map((bytes, index) => ({ name: `${join ? 'tables' : baseName(items[index].file.name)}.xlsx`, blob: new Blob([bytes], { type: xlsx }) })),
+        title: books.length > 1 ? 'Your Excel files are ready' : 'Your Excel file is ready',
+      };
+    },
+  });
+</script>

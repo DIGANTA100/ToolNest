@@ -31,7 +31,7 @@ const { id, accept, subject, action, multiple = false, sortable = false } = Astr
       <path d="M7 34c3 19 16 32 35 32s32-13 35-32" stroke="var(--accent)" stroke-width="5"></path>
       <path d="M15 37c5 12 14 18.500 27 18.500S64 49 69 37" stroke="var(--yolk)" stroke-width="4"></path>
     </svg>
-    <input type="file" class="visually-hidden" id={`${id}-input`} {accept} {multiple} />
+    <input type="file" class="visually-hidden" id={`${id}-input`} {accept} multiple={multiple || undefined} />
     <label class="btn btn-primary" for={`${id}-input`}>Choose {subject}</label>
     <p class="muted">You can also drop or paste {multiple ? 'them' : 'it'} here.</p>
   </div>

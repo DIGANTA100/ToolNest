@@ -1,0 +1,50 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="protect-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Protect PDF">
+  <div class="fields">
+    <div class="field">
+      <label for="pp-first">New password</label>
+      <input id="pp-first" name="password" class="input" type="password" autocomplete="new-password" aria-describedby="pp-help" />
+    </div>
+    <div class="field">
+      <label for="pp-second">Repeat the password</label>
+      <input id="pp-second" name="repeat" class="input" type="password" autocomplete="new-password" />
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" data-show /> Show the password</label>
+  <p class="field-help" id="pp-help">Use at least 10 characters. Short passwords can be guessed by programs.</p>
+  <p class="message message-warn">Write the password down now. We never see it, and nobody can open the file without it.</p>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { inspectPdf, pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+
+  const root = find('#protect-pdf');
+  const fields = [...root.querySelectorAll<HTMLInputElement>('input[type="password"]')];
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    inspect: inspectPdf,
+    async run({ items: [item], options, signal, progress }) {
+      const password = String(options.get('password'));
+      if (!password) throw new UserError('Enter a password first.');
+      if (password !== options.get('repeat')) throw new UserError('The two passwords are not the same. Type them again.');
+      const bytes = await readBytes(item.file);
+      const output = await pdfJob<Uint8Array>('protect', { bytes, password }, { signal, progress, transfer: [bytes] });
+      return {
+        title: 'Your protected PDF is ready',
+        note: 'Open it once with your password before you delete the original.',
+        files: [{ name: `${baseName(item.file.name)}-protected.pdf`, blob: pdfBlob(output) }],
+      };
+    },
+  });
+  for (const field of fields) field.addEventListener('input', tool.clearResult);
+  find('[data-show]', root).addEventListener('change', (event) => {
+    for (const field of fields) field.type = (event.target as HTMLInputElement).checked ? 'text' : 'password';
+  });
+</script>

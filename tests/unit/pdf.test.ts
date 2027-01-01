@@ -2,8 +2,9 @@ import { degrees, PDFDocument } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { messages } from '@/lib/errors';
 import { undoPredictor } from '@/lib/pdf/compress';
+import { isCutOff } from '@/lib/pdf/document';
 import { placePicture } from '@/lib/pdf/from-images';
-import { mergePdfs } from '@/lib/pdf/merge';
+import { countPages, mergePdfs } from '@/lib/pdf/merge';
 import { organizePdf, rotatePdf, splitPdf } from '@/lib/pdf/pages';
 import { chunkPages, describePages, parseRanges } from '@/lib/pdf/ranges';
 
@@ -93,6 +94,20 @@ describe('placePicture', () => {
   it('can size the page to the picture', () => {
     expect(placePicture(400, 200, { size: 'fit', orientation: 'auto', margin: 0 }).page).toEqual([300, 150]);
   });
+});
+
+it('notices a PDF that was not downloaded completely', async () => {
+  const complete = await sample(5);
+  const half = complete.subarray(0, complete.length * 0.7);
+  expect(isCutOff(complete)).toBe(false);
+  expect(isCutOff(half)).toBe(true);
+  await expect(countPages(half)).rejects.toThrow(messages.damagedPdf);
+
+  const fastView = '%PDF-1.5\n1 0 obj\n<</Linearized 1/L 9000/H [1 2]>>\nendobj\nstartxref\n0\n%%EOF\n';
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  expect(isCutOff(bytes(fastView.padEnd(5000, 'x')))).toBe(true);
+  expect(isCutOff(bytes(`${fastView.padEnd(8980, 'x')}%%EOF`))).toBe(false);
+  expect(isCutOff(bytes(fastView.padEnd(9000, 'x')))).toBe(false);
 });
 
 it('reverses PNG row filters', () => {

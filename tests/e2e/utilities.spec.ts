@@ -106,6 +106,8 @@ test.describe('scanner', () => {
 test('Stopwatch measures time and laps', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T10:00:00Z') });
   await page.goto('/utility/stopwatch/');
+  // Real time would add to the result in a slow browser.
+  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   await page.getByRole('button', { name: 'Start' }).click();
   await page.clock.fastForward(61_000);
   await page.getByRole('button', { name: 'Lap', exact: true }).click();
@@ -113,10 +115,10 @@ test('Stopwatch measures time and laps', async ({ page }) => {
   await page.getByRole('button', { name: 'Lap', exact: true }).click();
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
-  await expect(page.locator('tbody tr').first()).toContainText('00:05.');
-  await expect(page.locator('[data-time]')).toContainText('01:06.');
+  await expect(page.locator('tbody tr').first()).toContainText('00:05.00');
+  await expect(page.locator('[data-time]')).toHaveText('01:06.00');
   await page.clock.fastForward(5_000);
-  await expect(page.locator('[data-time]')).toContainText('01:06.');
+  await expect(page.locator('[data-time]')).toHaveText('01:06.00');
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect(page.locator('[data-time]')).toHaveText('00:00.00');
 });

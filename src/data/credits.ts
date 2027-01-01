@@ -171,6 +171,27 @@ export const credits: Credit[] = [
     use: 'Removes unsafe parts from HTML',
   },
   {
+    name: 'Tesseract.js',
+    package: 'tesseract.js',
+    url: 'https://tesseract.projectnaptha.com',
+    license: 'Apache-2.0',
+    use: 'Runs the text recognition in Image to Text',
+  },
+  {
+    name: 'Tesseract',
+    package: 'tesseract.js-core',
+    url: 'https://github.com/tesseract-ocr/tesseract',
+    license: 'Apache-2.0',
+    use: 'Text recognition engine',
+  },
+  {
+    name: 'Tesseract language data',
+    package: '@tesseract.js-data/eng',
+    url: 'https://github.com/tesseract-ocr/tessdata_best',
+    license: 'Apache-2.0',
+    use: 'English and Bangla for Image to Text',
+  },
+  {
     name: 'Hind Siliguri',
     package: '@fontsource/hind-siliguri',
     url: 'https://github.com/itfoundry/hind-siliguri',

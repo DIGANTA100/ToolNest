@@ -8,6 +8,7 @@ const fallback: Record<string, string> = {
     'Licensed under the GNU Lesser General Public License, version 3.\n' +
     'Full text: https://www.gnu.org/licenses/lgpl-3.0.txt\n' +
     'It adds to the GNU General Public License, version 3: https://www.gnu.org/licenses/gpl-3.0.txt',
+  'Apache-2.0': 'Licensed under the Apache License, Version 2.0.\nFull text: https://www.apache.org/licenses/LICENSE-2.0',
   MIT: 'Licensed under the MIT License.\nFull text: https://opensource.org/license/mit',
 };
 

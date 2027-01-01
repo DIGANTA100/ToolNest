@@ -27,6 +27,9 @@ Open-source work that is delivered to visitors of the site. The build collects t
 | [JSZip](https://stuk.github.io/jszip/) | 3.10.2 | MIT | Opens the packed parts of Word files |
 | [Marked](https://marked.js.org) | 18.4.5 | MIT | Turns Markdown into HTML |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.3 | Apache-2.0 | Removes unsafe parts from HTML |
+| [Tesseract.js](https://tesseract.projectnaptha.com) | 7.0.0 | Apache-2.0 | Runs the text recognition in Image to Text |
+| [Tesseract](https://github.com/tesseract-ocr/tesseract) | 7.0.0 | Apache-2.0 | Text recognition engine |
+| [Tesseract language data](https://github.com/tesseract-ocr/tessdata_best) | 1.0.0 | Apache-2.0 | English and Bangla for Image to Text |
 | [Hind Siliguri](https://github.com/itfoundry/hind-siliguri) | 6.0.0 | OFL-1.1 | Typeface for English and Bangla |
 | [Lucide](https://lucide.dev) | 1.97.0 | ISC | Icons |
 | [Astro](https://astro.build) | 7.5.5 | MIT | Builds the website |

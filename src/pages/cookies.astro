@@ -6,12 +6,12 @@ import { site } from '@/data/site';
 <Article
   title="Cookie policy"
   dated
-  description={`${site.name} sets no cookies of its own. See the two small notes it keeps in your browser, how to delete them, and what may change with ads.`}
+  description={`${site.name} sets no cookies of its own. See the small notes it keeps in your browser, how to delete them, and what may change with ads.`}
 >
   <p><strong>{site.name} doesn’t set any cookies of its own.</strong></p>
 
   <h2>What we store instead</h2>
-  <p>Two small notes are kept in your browser’s local storage. Unlike cookies, they are not sent with each request.</p>
+  <p>A few small notes are kept in your browser’s local storage. Unlike cookies, they are not sent with each request.</p>
   <table>
     <thead>
       <tr><th>Name</th><th>What it does</th><th>How long</th></tr>
@@ -19,6 +19,8 @@ import { site } from '@/data/site';
     <tbody>
       <tr><td><code>toolnest:recent</code></td><td>Remembers the last six tools you opened</td><td>Until you delete it</td></tr>
       <tr><td><code>toolnest:theme</code></td><td>Remembers your light or dark choice</td><td>Until you delete it</td></tr>
+      <tr><td><code>toolnest:text-editor</code></td><td>Your draft in the Text Editor, or the note that you switched drafts off</td><td>Until you empty the editor, switch drafts off or delete it</td></tr>
+      <tr><td><code>toolnest:markdown-editor</code></td><td>The same for the Markdown Editor</td><td>The same</td></tr>
     </tbody>
   </table>
 
@@ -37,6 +39,6 @@ import { site } from '@/data/site';
   <h2>How to delete stored data</h2>
   <p>
     Open your browser’s settings, find the section for site data or cookies, search for this site and delete its data. The tools
-    keep working. Only your recent tools and theme choice are forgotten.
+    keep working. Your recent tools, your theme choice and your drafts are deleted.
   </p>
 </Article>

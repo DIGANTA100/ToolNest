@@ -16,7 +16,8 @@ import { site } from '@/data/site';
   <h2>Files and text you use in the tools</h2>
   <p>
     The tools run inside your browser. Files you choose, text you type and results you create stay on your device. We don’t
-    receive them and have no way to see them. They are gone from the page’s memory when you close or reload it.
+    receive them and have no way to see them. They are gone from the page’s memory when you close or reload it. The only
+    exception is the draft of the two text editors, which is explained below.
   </p>
 
   <p>
@@ -25,15 +26,20 @@ import { site } from '@/data/site';
   </p>
 
   <h2>What is stored in your browser</h2>
-  <p>The site keeps two small notes in your browser’s local storage. They are not sent to us.</p>
+  <p>The site keeps a few small notes in your browser’s local storage. They are not sent to us.</p>
   <ul>
     <li>
       <strong>Recently opened tools,</strong> so the home page can show them again. This holds tool names only, never file names
       or contents.
     </li>
     <li><strong>Your light or dark choice,</strong> if you use the theme button.</li>
+    <li>
+      <strong>A draft of your text</strong> in the Text Editor and the Markdown Editor, so that a closed tab doesn’t lose your
+      work. Other people who use the same browser could read it. You can switch this off below the editor, which also deletes
+      the draft, and “Delete everything” removes it too.
+    </li>
   </ul>
-  <p>You can delete both by clearing the site data in your browser settings.</p>
+  <p>You can delete all of this by clearing the site data in your browser settings.</p>
 
   <h2>What our hosting company sees</h2>
   <p>

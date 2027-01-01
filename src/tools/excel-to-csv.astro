@@ -1,0 +1,105 @@
+---
+import FileTool from '@/components/FileTool.astro';
+import { delimiters } from '@/lib/data/csv';
+---
+
+<FileTool id="excel-to-csv" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" subject="an Excel file" action="Make CSV">
+  <div class="fields">
+    <div class="field">
+      <label for="ec-sheet">Sheet</label>
+      <select id="ec-sheet" name="sheet" class="select"></select>
+    </div>
+    <div class="field">
+      <label for="ec-delimiter">Separator</label>
+      <select id="ec-delimiter" name="delimiter" class="select">
+        {Object.entries(delimiters).map(([value, name]) => <option {value}>{name}</option>)}
+      </select>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" name="guard" checked /> Protect against formulas (cells that start with = + - or @)</label>
+  <div class="stack-tight" data-preview hidden>
+    <p class="field-help" role="status" data-facts></p>
+    <div class="table-wrap preview" tabindex="0" role="region" aria-label="First rows of the sheet"><table></table></div>
+  </div>
+</FileTool>
+
+<script>
+  import { dataJob, fillTable } from '@/client/data-job';
+  import { el, find } from '@/client/dom';
+  import { createFileTool } from '@/client/file-tool';
+  import { UserError, explain } from '@/lib/errors';
+  import { baseName, plural, safeName } from '@/lib/format';
+
+  const root = find('#excel-to-csv');
+  const select = find<HTMLSelectElement>('#ec-sheet');
+  const preview = find('[data-preview]', root);
+  const facts = find('[data-facts]', root);
+  const sheets = new WeakMap<File, string[]>();
+  let current: File | null = null;
+  let turn = 0;
+
+  async function show() {
+    const mine = ++turn;
+    preview.hidden = true;
+    if (!current || select.value === 'all') return;
+    try {
+      const { rows, total, columns } = await dataJob<{ rows: string[][]; total: number; columns: number }>('excelPreview', { file: current, sheet: Number(select.value) });
+      if (mine !== turn) return;
+      fillTable(find<HTMLTableElement>('table', preview), rows, columns);
+      find('.preview', preview).hidden = total === 0;
+      facts.textContent = total === 0 ? 'This sheet is empty.' : `${plural(total, 'row')} and ${plural(columns, 'column')}.${total > rows.length ? ` These are the first ${rows.length} rows.` : ''}`;
+    } catch (error) {
+      if (mine !== turn) return;
+      find('.preview', preview).hidden = true;
+      facts.textContent = explain(error);
+    }
+    preview.hidden = false;
+  }
+
+  const tool = createFileTool(root, {
+    accept: ['xlsx'],
+    zipName: 'csv-files.zip',
+    async inspect({ file }) {
+      const names = await dataJob<string[]>('excelSheets', { file });
+      sheets.set(file, names);
+      return plural(names.length, 'sheet');
+    },
+    onChange(items) {
+      current = items[0]?.file ?? null;
+      const names = current ? sheets.get(current)! : [];
+      select.replaceChildren(...names.map((name, index) => el('option', { value: String(index) }, name)));
+      if (names.length > 1) select.append(el('option', { value: 'all' }, `All ${names.length} sheets, one CSV for each`));
+      void show();
+    },
+    async run({ items: [item], options, signal, progress }) {
+      const names = sheets.get(item.file)!;
+      const chosen = options.get('sheet') === 'all' ? names.map((_, index) => index) : [Number(options.get('sheet'))];
+      const results = await dataJob<{ name: string; rows: number; blob: Blob | null }[]>(
+        'excelToCsv',
+        { file: item.file, sheets: chosen, options: { delimiter: options.get('delimiter'), guard: options.has('guard') } },
+        { signal, progress },
+      );
+      const files = results.flatMap(({ name, rows, blob }) =>
+        blob ? [{ name: `${baseName(item.file.name)}${names.length > 1 ? `-${safeName(name, 'sheet')}` : ''}.csv`, blob, note: plural(rows, 'row') }] : [],
+      );
+      if (files.length === 0) throw new UserError('This sheet is empty, so there is nothing to convert.');
+      const empty = results.length - files.length;
+      return { files, title: files.length > 1 ? 'Your CSV files are ready' : 'Your CSV file is ready', note: empty > 0 ? `${plural(empty, 'empty sheet')} left out.` : undefined };
+    },
+  });
+  select.addEventListener('change', () => {
+    tool.clearResult();
+    void show();
+  });
+</script>
+
+<style>
+  .preview {
+    max-height: 320px;
+  }
+
+  .preview :global(td) {
+    min-width: 90px;
+    border-right: 1px solid var(--line);
+  }
+</style>

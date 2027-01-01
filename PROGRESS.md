@@ -5,7 +5,7 @@ Live at https://toolnest.drama-reels-site.workers.dev
 ## Done
 
 - Site structure, design, light and dark themes, search, recently used tools
-- 50 tools: 7 PDF, 5 image, 4 text and document, 5 data, 9 calculator, 12 developer, 8 utility
+- 64 tools: 15 PDF, 11 image, 4 text and document, 5 data, 9 calculator, 12 developer, 8 utility
 - About, contact, privacy, terms, disclaimer, cookies and credits pages
 - Three guides, sitemap, robots.txt, structured data, link preview pictures
 - Unit tests, browser tests and accessibility tests

@@ -52,23 +52,23 @@ Tools ship in waves. A tool is listed on the site only once it is finished and t
 
 **PDF**
 
-- [ ] Page numbers
-- [ ] Watermark
-- [ ] Sign
-- [ ] Protect
-- [ ] Unlock
-- [ ] Extract text
-- [ ] Extract images
-- [ ] Fill forms
+- [x] Page numbers
+- [x] Watermark
+- [x] Sign
+- [x] Protect
+- [x] Unlock
+- [x] Extract text
+- [x] Extract images
+- [x] Fill forms
 
 **Image**
 
-- [ ] ID and passport photo
-- [ ] Watermark and text
-- [ ] Meme maker
-- [ ] Blur or pixelate
-- [ ] Remove photo metadata
-- [ ] Color picker
+- [x] ID and passport photo
+- [x] Watermark and text
+- [x] Meme maker
+- [x] Blur or pixelate
+- [x] Remove photo metadata
+- [x] Color picker
 - [ ] Background remover
 
 **Text and documents**

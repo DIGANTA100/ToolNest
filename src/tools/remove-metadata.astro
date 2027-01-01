@@ -1,0 +1,105 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="remove-metadata" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" subject="photos" action="Remove hidden details" multiple>
+  <div class="stack" slot="stage" data-reports></div>
+</FileTool>
+
+<script>
+  import { el, find } from '@/client/dom';
+  import { createFileTool, type FileItem } from '@/client/file-tool';
+  import { readBytes } from '@/client/pdf-job';
+  import { baseName, plural } from '@/lib/format';
+  import { readDetails, removeDetails, type PhotoDetails, type PhotoKind } from '@/lib/image/metadata';
+
+  const root = find('#remove-metadata');
+  const reports = find('[data-reports]', root);
+  const known = new WeakMap<FileItem, PhotoDetails>();
+
+  const types: Record<PhotoKind, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+
+  const direction = (value: number, positive: string, negative: string) => `${Math.abs(value).toFixed(5)}° ${value < 0 ? negative : positive}`;
+
+  function report(item: FileItem): HTMLElement {
+    const { facts, found, place } = known.get(item)!;
+    const rows = [...facts];
+    if (place) rows.unshift(['Place', `${direction(place[0], 'N', 'S')}, ${direction(place[1], 'E', 'W')}`]);
+    const title = el('h3', {}, item.file.name);
+    if (found.length === 0) return el('section', { class: 'stack-tight' }, title, el('p', { class: 'message message-good' }, 'No hidden details in this photo.'));
+    return el(
+      'section',
+      { class: 'stack-tight' },
+      title,
+      place ? el('p', { class: 'message message-warn' }, 'This photo shows where it was taken.') : '',
+      el('p', {}, `Found: ${found.join(', ')}.`),
+      rows.length > 0 ? el('dl', { class: 'facts' }, ...rows.map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value)))) : '',
+    );
+  }
+
+  createFileTool(root, {
+    accept: ['jpg', 'png', 'webp'],
+    thumbnails: true,
+    zipName: 'clean-photos.zip',
+    async inspect(item) {
+      const details = readDetails(await readBytes(item.file), item.kind as PhotoKind);
+      known.set(item, details);
+      return details.place ? 'place found' : details.found.length > 0 ? 'hidden details found' : 'nothing hidden';
+    },
+    onChange(items) {
+      reports.replaceChildren(...items.map(report));
+    },
+    async run({ items, signal, progress }) {
+      const files = [];
+      for (const [index, item] of items.entries()) {
+        signal.throwIfAborted();
+        progress(index / items.length, `Working on photo ${index + 1} of ${items.length}`);
+        const kind = item.kind as PhotoKind;
+        const clean = removeDetails(await readBytes(item.file), kind);
+        // The result is read once more, so that the page never promises too much.
+        const left = readDetails(clean, kind).found.filter((text) => !text.includes('EXIF'));
+        if (left.length > 0) throw new Error('Some details are left');
+        files.push({
+          name: `${baseName(item.file.name)}-clean.${kind}`,
+          blob: new Blob([clean as Uint8Array<ArrayBuffer>], { type: types[kind] }),
+          note: known.get(item)!.found.length > 0 ? 'The picture itself is unchanged' : 'Nothing had to be removed',
+        });
+      }
+      return { files, title: `${plural(files.length, 'clean photo')} ready` };
+    },
+  });
+</script>
+
+<style is:global>
+  #remove-metadata h3 {
+    overflow-wrap: anywhere;
+    font-size: 1.05rem;
+  }
+
+  #remove-metadata .facts {
+    display: grid;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  #remove-metadata .facts > div {
+    display: grid;
+    grid-template-columns: minmax(7em, 1fr) 2fr;
+    gap: 12px;
+    padding: 8px 14px;
+  }
+
+  #remove-metadata .facts > div + div {
+    border-top: 1px solid var(--line);
+  }
+
+  #remove-metadata dt {
+    color: var(--muted);
+  }
+
+  #remove-metadata dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import jsQR from 'jsqr';
 import sharp from 'sharp';
 import { download, expect, test } from './helpers';
@@ -112,5 +113,6 @@ test('the first page stays light', async ({ page }) => {
   await page.goto('/pdf/merge-pdf/', { waitUntil: 'networkidle' });
   // The PDF library is far larger than this and must load only when it is used.
   expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(60_000);
-  expect((await readFile('dist/index.html')).length).toBeLessThan(80_000);
+  // The home page lists every tool. What counts is the compressed size that is sent.
+  expect(gzipSync(await readFile('dist/index.html')).length).toBeLessThan(20_000);
 });

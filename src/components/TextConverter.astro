@@ -1,0 +1,41 @@
+---
+/**
+ * Markup for tools that turn one text into another: paste or open a file,
+ * choose options, then copy or download. The behaviour is in
+ * src/client/text-converter.ts.
+ */
+interface Props {
+  id: string;
+  label: string;
+  placeholder: string;
+  /** Value of the file input's accept attribute. */
+  accept: string;
+  action: string;
+  output: string;
+}
+
+const { id, label, placeholder, accept, action, output } = Astro.props;
+---
+
+<form class="stack" {id}>
+  <div class="field">
+    <label for={`${id}-input`}>{label}</label>
+    <textarea id={`${id}-input`} class="textarea textarea-code" {placeholder} spellcheck="false" autocapitalize="off" autocomplete="off" data-input></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" data-open>Open a file</button>
+    <button type="button" class="btn btn-quiet" data-clear>Clear</button>
+  </div>
+  <input type="file" {accept} hidden data-file />
+  <slot />
+  <div class="actions"><button type="submit" class="btn btn-primary">{action}</button></div>
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-output hidden>
+    <pre class="code-output" id={`${id}-output`} tabindex="0" role="region" aria-label={output} data-text></pre>
+    <p class="field-help" data-cut hidden>Only the beginning is shown here. Copy and download include everything.</p>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-save>Download</button>
+      <button type="button" class="btn" data-copy-all>Copy</button>
+    </div>
+  </div>
+</form>

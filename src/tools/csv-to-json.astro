@@ -1,0 +1,54 @@
+---
+import TextConverter from '@/components/TextConverter.astro';
+import { delimiters } from '@/lib/data/csv';
+---
+
+<TextConverter
+  id="csv-to-json"
+  label="Your CSV"
+  placeholder={'name,city\nMina,Dhaka'}
+  accept=".csv,.tsv,.txt,text/csv,text/plain"
+  action="Convert to JSON"
+  output="JSON"
+>
+  <div class="fields">
+    <div class="field">
+      <label for="cj-delimiter">Separator</label>
+      <select id="cj-delimiter" name="delimiter" class="select">
+        <option value="">Find it automatically</option>
+        {Object.entries(delimiters).map(([value, name]) => <option {value}>{name}</option>)}
+      </select>
+    </div>
+    <div class="field">
+      <label for="cj-indent">Layout</label>
+      <select id="cj-indent" name="indent" class="select">
+        <option value="2">Easy to read</option>
+        <option value="0">Compact</option>
+      </select>
+    </div>
+  </div>
+  <div class="stack-tight">
+    <label class="check"><input type="checkbox" name="header" checked /> The first row holds the names</label>
+    <label class="check"><input type="checkbox" name="types" checked /> Write numbers, true and false as values, and empty cells as null</label>
+  </div>
+</TextConverter>
+
+<script>
+  import { dataJob } from '@/client/data-job';
+  import { find } from '@/client/dom';
+  import { createTextConverter } from '@/client/text-converter';
+  import { plural } from '@/lib/format';
+
+  createTextConverter(find<HTMLFormElement>('#csv-to-json'), {
+    extension: 'json',
+    type: 'application/json',
+    async run(text, data) {
+      const { text: json, count } = await dataJob<{ text: string; count: number }>('csvToJson', {
+        text,
+        delimiter: data.get('delimiter') || undefined,
+        options: { header: data.has('header'), types: data.has('types'), indent: ' '.repeat(Number(data.get('indent'))) },
+      });
+      return { text: json, message: `${plural(count, 'row')} converted.` };
+    },
+  });
+</script>

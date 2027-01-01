@@ -1,0 +1,107 @@
+<div class="stack" id="word-viewer">
+  <div class="dropzone" data-start>
+    <button type="button" class="btn btn-primary" data-open>Open a Word file</button>
+    <p class="muted">You can also drop it here.</p>
+  </div>
+  <input type="file" accept=".docx,.docm,.dotx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-file />
+  <div class="message" role="status" data-status hidden></div>
+  <div class="stack" data-view hidden>
+    <p><strong class="name" data-name></strong> <span class="muted" data-facts></span></p>
+    <p class="message" data-note hidden></p>
+    <div class="sheet" tabindex="0" role="region" aria-label="Content of the Word file"><div class="prose" data-content></div></div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-save="pdf">Print or save as PDF</button>
+      <button type="button" class="btn" data-save="txt">Download text</button>
+      <button type="button" class="btn" data-save="html">Download HTML</button>
+      <button type="button" class="btn" data-save="copy">Copy text</button>
+      <button type="button" class="btn btn-quiet" data-another>Open another file</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { cleanHtml } from '@/client/clean-html';
+  import { copyText, downloadBlob, find } from '@/client/dom';
+  import { printContent } from '@/client/print';
+  import { statusBox, wireFileButton } from '@/client/status';
+  import { readWord } from '@/client/word-job';
+  import { htmlPage } from '@/lib/document/model';
+  import { UserError } from '@/lib/errors';
+  import { readKind } from '@/lib/file-type';
+  import { baseName, formatBytes, plural } from '@/lib/format';
+  import { countText } from '@/lib/text/count';
+
+  const root = find('#word-viewer');
+  const view = find('[data-view]', root);
+  const content = find('[data-content]', root);
+  const note = find('[data-note]', root);
+  const status = statusBox(find('[data-status]', root));
+  let name = '';
+  let turn = 0;
+
+  async function open(file: File) {
+    const mine = (turn += 1);
+    status.say('info', 'Opening the file…');
+    try {
+      if ((await readKind(file)) !== 'docx') throw new UserError('This is not a Word file. Choose a file that ends with .docx.');
+      const { html, skipped } = await readWord(file);
+      if (mine !== turn) return;
+      content.replaceChildren(cleanHtml(html));
+      name = baseName(file.name);
+      find('[data-start]', root).hidden = true;
+      view.hidden = false;
+      const words = countText(content.innerText).words;
+      find('[data-name]', root).textContent = file.name;
+      find('[data-facts]', root).textContent = `${formatBytes(file.size)}, ${plural(words, 'word')}`;
+      const empty = words === 0 && !content.querySelector('img');
+      note.hidden = !skipped && !empty;
+      note.textContent = empty ? 'This file has no text that can be shown.' : `${plural(skipped, 'picture')} can’t be shown, because ${skipped === 1 ? 'it uses' : 'they use'} an old Windows format.`;
+      find('.sheet', root).scrollTop = 0;
+      status.clear();
+    } catch (error) {
+      if (mine === turn) status.fail(error);
+    }
+  }
+
+  const text = () => content.innerText.replaceAll(' ', ' ').replace(/\n{3,}/g, '\n\n').trim();
+  const savers: Record<string, () => void> = {
+    pdf: () => {
+      const copy = document.createDocumentFragment();
+      copy.append(...[...content.childNodes].map((node) => node.cloneNode(true)));
+      printContent(copy, name);
+    },
+    txt: () => downloadBlob(new Blob([text()], { type: 'text/plain' }), `${name}.txt`),
+    html: () => downloadBlob(new Blob([htmlPage(name, content.innerHTML)], { type: 'text/html' }), `${name}.html`),
+    copy: () => void copyText(text()),
+  };
+  for (const button of root.querySelectorAll<HTMLElement>('[data-save]')) button.addEventListener('click', savers[button.dataset.save!]);
+
+  const input = find<HTMLInputElement>('[data-file]', root);
+  wireFileButton(find('[data-open]', root), input, open, { target: root });
+  find('[data-another]', root).addEventListener('click', () => input.click());
+</script>
+
+<style is:global>
+  #word-viewer .name {
+    overflow-wrap: anywhere;
+  }
+
+  #word-viewer .sheet {
+    max-height: 75vh;
+    padding: clamp(14px, 4vw, 40px);
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+
+  #word-viewer .prose {
+    margin: 0 auto;
+    overflow-wrap: anywhere;
+  }
+
+  #word-viewer img {
+    max-width: 100%;
+    height: auto;
+  }
+</style>

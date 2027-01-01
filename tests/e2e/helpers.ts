@@ -5,13 +5,15 @@ import sharp from 'sharp';
 
 /**
  * Every test fails on a console error, on an uncaught exception, and on any
- * request that leaves our own origin or sends a body.
+ * request that leaves our own origin or sends a body. A test can name console
+ * messages of a library that are harmless and can't be switched off.
  */
-export const test = base.extend({
-  page: async ({ page, baseURL }, use) => {
+export const test = base.extend<{ harmless: RegExp | null }>({
+  harmless: [null, { option: true }],
+  page: async ({ page, baseURL, harmless }, use) => {
     const problems: string[] = [];
     page.on('console', (message) => {
-      if (message.type() === 'error') problems.push(`console: ${message.text()}`);
+      if (message.type() === 'error' && !harmless?.test(message.text())) problems.push(`console: ${message.text()}`);
     });
     page.on('pageerror', (error) => problems.push(`exception: ${error.message}`));
     page.on('request', (request) => {

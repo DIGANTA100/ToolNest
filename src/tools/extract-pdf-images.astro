@@ -1,0 +1,78 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="extract-pdf-images" accept=".pdf,application/pdf" subject="a PDF" action="Get the pictures">
+  <fieldset>
+    <legend>Save as</legend>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="format" value="image/png" checked /><span>PNG<small>No loss</small></span></label>
+      <label class="choice"><input type="radio" name="format" value="image/jpeg" /><span>JPG<small>Smaller files</small></span></label>
+    </div>
+  </fieldset>
+  <label class="check"><input type="checkbox" name="small" checked /> Leave out tiny pictures, such as icons and lines (under 50 pixels)</label>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool, type OutputFile } from '@/client/file-tool';
+  import { inspectPdf, readBytes } from '@/client/pdf-job';
+  import { picturesOf } from '@/client/pdf-pictures';
+  import { canvasToBlob, openPdf } from '@/client/pdf-view';
+  import { UserError } from '@/lib/errors';
+  import { baseName, plural } from '@/lib/format';
+  import { extensions, type OutputType } from '@/lib/image/canvas';
+
+  const tool = createFileTool(find('#extract-pdf-images'), {
+    accept: ['pdf'],
+    zipName: 'pictures-from-pdf.zip',
+    inspect: inspectPdf,
+    async run({ items: [item], options, signal, progress }) {
+      const type = options.get('format') as OutputType;
+      const pdf = await openPdf(await readBytes(item.file));
+      const digits = String(pdf.numPages).length;
+      const files: OutputFile[] = [];
+      const known = new Set<string>();
+      let repeated = 0;
+      try {
+        for (let number = 1; number <= pdf.numPages; number += 1) {
+          progress((number - 1) / pdf.numPages, `Looking at page ${number} of ${pdf.numPages}`);
+          const page = await pdf.getPage(number);
+          let count = 0;
+          for await (const canvas of picturesOf(page, options.has('small') ? 50 : 2)) {
+            signal.throwIfAborted();
+            const size = `${canvas.width} × ${canvas.height} px`;
+            if (type === 'image/jpeg') {
+              // JPG has no transparency, so clear parts become white.
+              const context = canvas.getContext('2d')!;
+              context.globalCompositeOperation = 'destination-over';
+              context.fillStyle = '#ffffff';
+              context.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            const blob = await canvasToBlob(canvas, type, 0.92);
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())).join();
+            if (known.has(hash)) {
+              repeated += 1;
+              continue;
+            }
+            known.add(hash);
+            count += 1;
+            files.push({ name: `${baseName(item.file.name)}-page-${String(number).padStart(digits, '0')}-${count}.${extensions[type]}`, blob, note: size });
+          }
+          page.cleanup();
+        }
+      } finally {
+        void pdf.loadingTask.destroy();
+      }
+      if (files.length === 0) {
+        throw new UserError('No pictures were found. Drawings and charts made of lines are not pictures. To save a whole page as a picture, use PDF to JPG or PNG.');
+      }
+      return {
+        files,
+        title: `${plural(files.length, 'picture')} found`,
+        note: repeated > 0 ? `${plural(repeated, 'repeated picture')}, such as a logo on every page, ${repeated === 1 ? 'was' : 'were'} saved only once.` : undefined,
+      };
+    },
+  });
+  tool.form.addEventListener('input', tool.clearResult);
+</script>

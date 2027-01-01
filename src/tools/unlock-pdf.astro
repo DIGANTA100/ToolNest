@@ -1,0 +1,56 @@
+---
+import FileTool from '@/components/FileTool.astro';
+---
+
+<FileTool id="unlock-pdf" accept=".pdf,application/pdf" subject="a PDF" action="Unlock PDF">
+  <div class="stack" data-locked hidden>
+    <div class="field">
+      <label for="up-password">Password of this PDF</label>
+      <input id="up-password" name="password" class="input" type="password" autocomplete="off" />
+    </div>
+    <label class="check"><input type="checkbox" data-show /> Show the password</label>
+  </div>
+  <p class="message" data-limited hidden>This PDF opens without a password, but it forbids some things, such as printing or copying. You can remove these limits.</p>
+  <p class="field-help">Use this only for files that are yours, or that you are allowed to unlock.</p>
+</FileTool>
+
+<script>
+  import { find } from '@/client/dom';
+  import { createFileTool, type FileItem } from '@/client/file-tool';
+  import { pdfBlob, pdfJob, readBytes } from '@/client/pdf-job';
+  import { UserError } from '@/lib/errors';
+  import { baseName } from '@/lib/format';
+  import type { LockState } from '@/lib/pdf/security';
+
+  const root = find('#unlock-pdf');
+  const field = find<HTMLInputElement>('#up-password');
+  const states = new WeakMap<FileItem, LockState>();
+  const tool = createFileTool(root, {
+    accept: ['pdf'],
+    async inspect(item) {
+      const bytes = await readBytes(item.file);
+      const state = await pdfJob<LockState>('lockState', { bytes }, { transfer: [bytes] });
+      if (state === 'open') throw new UserError('This PDF has no password and no limits. There is nothing to unlock.');
+      states.set(item, state);
+      return state === 'locked' ? 'locked with a password' : 'limited';
+    },
+    onChange([item]) {
+      const state = item && states.get(item);
+      find('[data-locked]', root).hidden = state !== 'locked';
+      find('[data-limited]', root).hidden = state !== 'limited';
+      field.value = '';
+      if (state === 'locked') field.focus();
+    },
+    async run({ items: [item], options, signal, progress }) {
+      const password = states.get(item) === 'limited' ? '' : String(options.get('password'));
+      if (!password && states.get(item) === 'locked') throw new UserError('Enter the password of this PDF.');
+      const bytes = await readBytes(item.file);
+      const output = await pdfJob<Uint8Array>('unlock', { bytes, password }, { signal, progress, transfer: [bytes] });
+      return { title: 'Your unlocked PDF is ready', files: [{ name: `${baseName(item.file.name)}-unlocked.pdf`, blob: pdfBlob(output) }] };
+    },
+  });
+  field.addEventListener('input', tool.clearResult);
+  find('[data-show]', root).addEventListener('change', (event) => {
+    field.type = (event.target as HTMLInputElement).checked ? 'text' : 'password';
+  });
+</script>

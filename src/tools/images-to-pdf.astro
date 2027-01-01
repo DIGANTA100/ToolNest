@@ -50,6 +50,7 @@ import FileTool from '@/components/FileTool.astro';
   import { find } from '@/client/dom';
   import { UserError } from '@/lib/errors';
   import { plural, safeName } from '@/lib/format';
+  import { decodeImage } from '@/lib/image/canvas';
   import { readOrientation } from '@/lib/image/orientation';
   import type { PdfPicture } from '@/lib/pdf/from-images';
 
@@ -62,12 +63,14 @@ import FileTool from '@/components/FileTool.astro';
         signal.throwIfAborted();
         progress((index / items.length) * 0.5, `Reading picture ${index + 1} of ${items.length}`);
         const bytes = await readBytes(item.file);
-        // Upright JPG and PNG files go in unchanged, so no quality is lost.
-        if (item.kind === 'png' || (item.kind === 'jpg' && readOrientation(bytes) === 1)) {
-          pictures.push({ bytes, type: item.kind });
-          continue;
-        }
         try {
+          // Upright JPG and PNG files go in unchanged, so no quality is lost.
+          if (item.kind === 'png' || (item.kind === 'jpg' && readOrientation(bytes) === 1)) {
+            // A damaged picture would give an empty page.
+            (await decodeImage(item.file)).close();
+            pictures.push({ bytes, type: item.kind });
+            continue;
+          }
           const jpeg = await imageJob('convert', { file: item.file, options: { type: 'image/jpeg', quality: 0.94 } }, signal);
           pictures.push({ bytes: await readBytes(jpeg), type: 'jpg' });
         } catch (error) {

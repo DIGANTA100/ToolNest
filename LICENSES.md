@@ -20,6 +20,13 @@ Open-source work that is delivered to visitors of the site. The build collects t
 | [zxing-wasm, with ZXing-C++](https://github.com/Sec-ant/zxing-wasm) | 3.1.9 | MIT | Reads QR codes and barcodes |
 | [Dancing Script](https://github.com/impallari/DancingScript) | 6.0.2 | OFL-1.1 | Handwriting letters in Sign PDF |
 | [Anton](https://github.com/googlefonts/AntonFont) | 6.0.2 | OFL-1.1 | Letters in Meme Maker |
+| [Tiptap](https://tiptap.dev) | 3.35.4 | MIT | The editor in Text Editor |
+| [ProseMirror](https://prosemirror.net) | 1.46.0 | MIT | Document model below Tiptap |
+| [docx](https://github.com/dolanmiu/docx) | 9.24.0 | MIT | Writes Word files |
+| [Mammoth](https://github.com/mwilliamson/mammoth.js) | 1.13.1 | BSD-2-Clause | Reads Word files |
+| [JSZip](https://stuk.github.io/jszip/) | 3.10.2 | MIT | Opens the packed parts of Word files |
+| [Marked](https://marked.js.org) | 18.4.5 | MIT | Turns Markdown into HTML |
+| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.3 | Apache-2.0 | Removes unsafe parts from HTML |
 | [Hind Siliguri](https://github.com/itfoundry/hind-siliguri) | 6.0.0 | OFL-1.1 | Typeface for English and Bangla |
 | [Lucide](https://lucide.dev) | 1.97.0 | ISC | Icons |
 | [Astro](https://astro.build) | 7.5.5 | MIT | Builds the website |

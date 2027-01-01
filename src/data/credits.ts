@@ -108,6 +108,20 @@ export const credits: Credit[] = [
     use: 'Reads QR codes and barcodes',
   },
   {
+    name: 'Dancing Script',
+    package: '@fontsource/dancing-script',
+    url: 'https://github.com/impallari/DancingScript',
+    license: 'OFL-1.1',
+    use: 'Handwriting letters in Sign PDF',
+  },
+  {
+    name: 'Anton',
+    package: '@fontsource/anton',
+    url: 'https://github.com/googlefonts/AntonFont',
+    license: 'OFL-1.1',
+    use: 'Letters in Meme Maker',
+  },
+  {
     name: 'Hind Siliguri',
     package: '@fontsource/hind-siliguri',
     url: 'https://github.com/itfoundry/hind-siliguri',

@@ -18,6 +18,8 @@ Open-source work that is delivered to visitors of the site. The build collects t
 | [CSSTree](https://github.com/csstree/csstree) | 3.2.1 | MIT | Reads CSS |
 | [JsBarcode](https://github.com/lindell/JsBarcode) | 3.12.3 | MIT | Makes barcodes |
 | [zxing-wasm, with ZXing-C++](https://github.com/Sec-ant/zxing-wasm) | 3.1.9 | MIT | Reads QR codes and barcodes |
+| [Dancing Script](https://github.com/impallari/DancingScript) | 6.0.2 | OFL-1.1 | Handwriting letters in Sign PDF |
+| [Anton](https://github.com/googlefonts/AntonFont) | 6.0.2 | OFL-1.1 | Letters in Meme Maker |
 | [Hind Siliguri](https://github.com/itfoundry/hind-siliguri) | 6.0.0 | OFL-1.1 | Typeface for English and Bangla |
 | [Lucide](https://lucide.dev) | 1.97.0 | ISC | Icons |
 | [Astro](https://astro.build) | 7.5.5 | MIT | Builds the website |

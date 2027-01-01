@@ -19,6 +19,8 @@
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
+    "@fontsource/anton": "6.0.2",
+    "@fontsource/dancing-script": "6.0.2",
     "@fontsource/hind-siliguri": "6.0.0",
     "astro": "7.5.5",
     "csso": "5.0.5",

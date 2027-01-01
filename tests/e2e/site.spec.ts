@@ -60,8 +60,8 @@ test('unknown addresses show the 404 page', async ({ request }) => {
   expect(await response.text()).toContain('We can’t find that page');
 });
 
-test('no page scrolls sideways on a small phone', async ({ page, request }, info) => {
-  test.skip(info.project.name !== 'phone', 'small screen only');
+test('no page scrolls sideways on a phone or a tablet', async ({ page, request, isMobile }) => {
+  test.skip(!isMobile, 'small screens only');
   test.setTimeout(240_000);
   const sitemap = await (await request.get('/sitemap.xml')).text();
   for (const [, path] of sitemap.matchAll(/<loc>https?:\/\/[^/]+([^<]*)<\/loc>/g)) {

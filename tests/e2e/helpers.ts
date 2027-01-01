@@ -7,10 +7,11 @@ import sharp from 'sharp';
  * Every test fails on a console error, on an uncaught exception, and on any
  * request that leaves our own origin or sends a body. A test can name console
  * messages of a library that are harmless and can't be switched off.
+ * On phones and tablets the page must also not scroll sideways after use.
  */
 export const test = base.extend<{ harmless: RegExp | null }>({
   harmless: [null, { option: true }],
-  page: async ({ page, baseURL, harmless }, use) => {
+  page: async ({ page, baseURL, harmless, isMobile }, use) => {
     const problems: string[] = [];
     page.on('console', (message) => {
       if (message.type() === 'error' && !harmless?.test(message.text())) problems.push(`console: ${message.text()}`);
@@ -22,6 +23,10 @@ export const test = base.extend<{ harmless: RegExp | null }>({
       if (request.method() !== 'GET') problems.push(`upload: ${request.method()} ${url}`);
     });
     await use(page);
+    if (isMobile && !page.isClosed()) {
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (overflow > 0) problems.push(`the page scrolls sideways by ${overflow} px`);
+    }
     expect(problems).toEqual([]);
   },
 });
